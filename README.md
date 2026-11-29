@@ -6,10 +6,11 @@
 
 **Capture. Crie. Compartilhe. Captura de tela com editor de anotações, estúdio de imagem com filtros, colagens e camadas, Color Lab e conta-gotas com lupa em tempo real.**
 
-Gratuito · Sem anúncios · Windows, macOS e Linux · Português, English e Español
+Livre · Gratuito · Sem anúncios · Windows, macOS e Linux · Português, English e Español
 
 [![Última versão](https://img.shields.io/github/v/release/cliqueprojeto/GCPShot?label=vers%C3%A3o&color=8b5cf6)](https://github.com/cliqueprojeto/GCPShot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/cliqueprojeto/GCPShot/total?color=4cc3f5)](https://github.com/cliqueprojeto/GCPShot/releases)
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-34d399)](LICENSE)
 ![Plataformas](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-ec4899)
 ![Idiomas](https://img.shields.io/badge/PT%20%C2%B7%20EN%20%C2%B7%20ES-f59e0b)
 
@@ -183,7 +184,7 @@ O apoio é voluntário: todas as funções estão disponíveis sem contribuiçã
 
 ## 📄 Licença
 
-© Bruno Albertini · Gestão Cultural Pro. Todos os direitos reservados.
+**Software livre** sob a [GNU General Public License v3.0](LICENSE) ou posterior: você pode redistribuí-lo e modificá-lo nesses termos. Ele é distribuído na esperança de ser útil, mas **sem nenhuma garantia**. Os componentes de terceiros mantêm suas próprias licenças.
 
 Desenvolvido por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 
@@ -200,7 +201,7 @@ Desenvolvido por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gesta
 - **Linux done right:** Wayland capture without the "share screen" dialog, correct sizes on mixed-scale monitors, native `.deb`, `.rpm` and Arch packages.
 - **Private:** captures stay on your computer; in-app updates verified with SHA-256.
 
-Download the installer for your system from the [latest release](https://github.com/cliqueprojeto/GCPShot/releases/latest). Developed by **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
+Download the installer for your system from the [latest release](https://github.com/cliqueprojeto/GCPShot/releases/latest). Free software under the [GPL-3.0](LICENSE). Developed by **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 
 ## 🇪🇸 Español
 
@@ -213,7 +214,7 @@ Download the installer for your system from the [latest release](https://github.
 - **Linux:** captura en Wayland sin la ventana de "compartir pantalla", tamaños correctos con escalas mixtas y paquetes `.deb`, `.rpm` y Arch.
 - **Privado:** las capturas se quedan en tu ordenador; actualizaciones verificadas con SHA-256.
 
-Descarga el instalador de tu sistema en la [última versión](https://github.com/cliqueprojeto/GCPShot/releases/latest). Desarrollado por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
+Descarga el instalador de tu sistema en la [última versión](https://github.com/cliqueprojeto/GCPShot/releases/latest). Software libre bajo la [GPL-3.0](LICENSE). Desarrollado por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 
 ---
 

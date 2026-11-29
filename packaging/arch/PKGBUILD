@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='GCPShot - captura de tela, Color Lab e estudio de imagem'
 arch=('x86_64')
 url='https://gestaoculturalpro.com.br'
-license=('custom')
+license=('GPL-3.0-or-later')
 depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'desktop-file-utils'
          'expat' 'gcc-libs' 'glib2' 'glibc>=2.35' 'gtk3' 'libcups'
          'libdrm' 'libnotify' 'libsecret' 'libx11' 'libxcb' 'libxcomposite'
