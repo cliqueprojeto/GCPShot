@@ -728,10 +728,11 @@
 }
 
 .photo-save-actions {
+  flex-shrink: 0;
   display: grid;
   gap: 7px;
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -783,24 +784,32 @@
   font-weight: 600;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1120px) {
   .workspace-layout .studio-workspace,
   .workspace-layout .studio-workspace:has(.photo-editor) {
-    grid-template-columns: 150px minmax(0, 1fr);
+    grid-template-columns: 144px minmax(0, 1fr);
   }
   .photo-editor {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(380px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 244px;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 820px) {
   .workspace-layout .studio-workspace,
   .workspace-layout .studio-workspace:has(.photo-editor) {
     grid-template-columns: minmax(0, 1fr);
   }
   .workspace-layout .studio-canvas-wrap:has(.photo-editor) {
     grid-column: 1 / -1;
+    overflow-y: auto;
+  }
+  .photo-editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(300px, 1fr) auto;
+    height: auto;
+  }
+  .photo-properties {
+    height: auto;
   }
   .photo-toolbar button span {
     display: none;
