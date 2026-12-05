@@ -8,6 +8,7 @@ import type { ColorLibrary, ColorResult } from '../shared/colors'
 import type { StoredCapture } from '../shared/studio'
 import type { ShortcutInfo } from '../shared/shortcuts'
 import type { UpdateStatus } from '../shared/updates'
+import type { OcrRequest, OcrResult } from '../shared/ocr'
 
 declare global {
   // React 19 no longer exposes the global JSX namespace; keep `JSX.Element` annotations valid.
@@ -40,6 +41,8 @@ declare global {
       saveCapture: (payload: CaptureExportPayload) => Promise<CaptureResult>
       printCapture: (payload: CaptureExportPayload) => Promise<CaptureResult>
       shareWhatsApp: (payload: CaptureExportPayload) => Promise<CaptureResult>
+      recognizeOcr: (request: OcrRequest) => Promise<OcrResult>
+      copyOcrText: (text: string, closeCapture?: boolean) => Promise<CaptureResult>
       getSettings: () => Promise<AppSettings>
       getShortcutInfo: () => Promise<ShortcutInfo>
       setShortcutEditing: (enabled: boolean) => Promise<void>
@@ -52,6 +55,7 @@ declare global {
       onLiveColorImage: (callback: (payload: { dataUrl: string; width: number; height: number }) => void) => () => void
       updateSettings: (settings: Partial<AppSettings>) => Promise<AppSettings>
       resetSettings: () => Promise<AppSettings>
+      onSettingsUpdated: (callback: (settings: AppSettings) => void) => () => void
       showMainWindow: () => Promise<void>
       openSettingsWindow: () => Promise<void>
       openStudioWindow: () => Promise<void>
@@ -59,7 +63,8 @@ declare global {
       onOpenStudio: (callback: () => void) => () => void
       onCaptureImage: (callback: (payload: CaptureImagePayload) => void) => () => void
       pickStudioImages: () => Promise<StudioPickResult>
-      exportStudioImage: (dataUrl: string) => Promise<CaptureResult>
+      exportStudioImage: (dataUrl: string, format?: 'png' | 'jpeg' | 'webp' | 'pdf') => Promise<CaptureResult>
+      copyStudioImage: (dataUrl: string) => Promise<CaptureResult>
       pickStudioVideos: () => Promise<StudioVideoPickResult>
       exportStudioVideoProject: (project: string) => Promise<CaptureResult>
     }

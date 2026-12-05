@@ -1,7 +1,19 @@
 import type { StudioImage } from './studioStorage'
 
 export type CollageLayoutId = '2col' | '2row' | '3col' | 'grid-2x2' | 'hero-left' | 'hero-top'
-export type ImageFilterPreset = 'none' | 'pb' | 'sepia' | 'noir' | 'retro' | 'chrome' | 'film' | 'warm'
+export type ImageFilterPreset =
+  | 'none'
+  | 'pb'
+  | 'sepia'
+  | 'noir'
+  | 'retro'
+  | 'chrome'
+  | 'film'
+  | 'warm'
+  | 'vivid'
+  | 'cinema'
+  | 'matte'
+  | 'cool'
 
 type NormalizedCell = {
   x: number
@@ -212,6 +224,14 @@ export function filterPresetToCanvasFilter(
       return [...base, 'sepia(18%)', 'contrast(118%)', 'saturate(86%)'].join(' ')
     case 'warm':
       return [...base, 'sepia(22%)', 'saturate(118%)', 'brightness(106%)'].join(' ')
+    case 'vivid':
+      return [...base, 'saturate(148%)', 'contrast(114%)', 'brightness(103%)'].join(' ')
+    case 'cinema':
+      return [...base, 'contrast(126%)', 'saturate(90%)', 'hue-rotate(-8deg)', 'brightness(96%)'].join(' ')
+    case 'matte':
+      return [...base, 'contrast(88%)', 'brightness(108%)', 'saturate(85%)'].join(' ')
+    case 'cool':
+      return [...base, 'hue-rotate(12deg)', 'saturate(112%)', 'brightness(102%)'].join(' ')
     case 'none':
     default:
       return base.join(' ')

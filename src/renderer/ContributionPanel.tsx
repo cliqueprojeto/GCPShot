@@ -1,8 +1,8 @@
 import { useState } from 'react'
+import { Check, Copy, CreditCard, ExternalLink, Heart } from 'lucide-react'
 import type { AppLanguage } from '../shared/i18n'
 import { t } from '../shared/i18n'
 import qrPix from './assets/qr-pix.png'
-import qrStripe from './assets/qr-stripe.png'
 
 export { GCP_SITE_URL } from '../shared/branding'
 export const PIX_KEY =
@@ -15,67 +15,77 @@ type ContributionPanelProps = {
 
 export function ContributionPanel({ language }: ContributionPanelProps): JSX.Element {
   const [copied, setCopied] = useState(false)
+  const [stripeCopied, setStripeCopied] = useState(false)
 
   async function copyPixKey(): Promise<void> {
     try {
       await navigator.clipboard.writeText(PIX_KEY)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2200)
     } catch {
-      setCopied(false)
+      await window.gcpshot.copyColorText(PIX_KEY).catch(() => {})
     }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2200)
+  }
+
+  async function copyStripeLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(STRIPE_DONATE_URL)
+    } catch {
+      await window.gcpshot.copyColorText(STRIPE_DONATE_URL).catch(() => {})
+    }
+    setStripeCopied(true)
+    window.setTimeout(() => setStripeCopied(false), 2200)
   }
 
   return (
     <aside className="contribution-card" aria-label={t(language, 'contributeTitle')}>
-      <span className="contribution-badge">{t(language, 'contributeBadge')}</span>
-      <h3>{t(language, 'contributeTitle')}</h3>
-      <p className="contribution-lead">{t(language, 'contributeLead')}</p>
-      <p className="contribution-note">{t(language, 'contributeNote')}</p>
+      <div className="contribution-card-head">
+        <div>
+          <span className="support-eyebrow">
+            <Heart size={13} /> APOIE
+          </span>
+          <h3>Faça parte dessa construção</h3>
+          <p className="contribution-lead">{t(language, 'contributeLead')} {t(language, 'contributeNote')}</p>
+        </div>
+      </div>
 
-      <section className="contribution-block">
-        <h4>{t(language, 'contributePixTitle')}</h4>
-        <p className="contribution-label">{t(language, 'contributePixKey')}</p>
-        <div className="contribution-row">
-          <div className="contribution-field-wrap">
-            <input className="contribution-field" readOnly value={PIX_KEY} aria-label={t(language, 'contributePixKey')} />
-            <button type="button" className="contribution-copy" onClick={() => void copyPixKey()} title={t(language, 'contributeCopy')}>
-              {copied ? '✓' : '⧉'}
-            </button>
-          </div>
-          <figure className="contribution-qr">
+      <div className="support-grid compact">
+        <section className="support-pane">
+          <span className="support-pane-tag">PIX · BRASIL</span>
+          <div className="support-qr-frame compact">
             <img src={qrPix} alt={t(language, 'contributePixScan')} />
-            <figcaption>{t(language, 'contributePixScan')}</figcaption>
-          </figure>
-        </div>
-        {copied && <p className="contribution-copied">{t(language, 'contributeCopied')}</p>}
-      </section>
-
-      <section className="contribution-block">
-        <h4>{t(language, 'contributeStripeTitle')}</h4>
-        <p className="contribution-label">{t(language, 'contributeStripeLink')}</p>
-        <div className="contribution-row">
-          <div className="contribution-stripe-copy">
-            <button
-              type="button"
-              className="contribution-stripe-button"
-              onClick={() => window.open(STRIPE_DONATE_URL, '_blank', 'noopener,noreferrer')}
-            >
-              {t(language, 'contributeStripeButton')}
-            </button>
-            <p className="contribution-stripe-hint">{t(language, 'contributeStripeHint')}</p>
-            <a className="contribution-link" href={STRIPE_DONATE_URL} target="_blank" rel="noreferrer">
-              {STRIPE_DONATE_URL}
-            </a>
           </div>
-          <figure className="contribution-qr">
-            <img src={qrStripe} alt={t(language, 'contributePixScan')} />
-            <figcaption>{t(language, 'contributePixScan')}</figcaption>
-          </figure>
-        </div>
-      </section>
+          <p className="support-pane-hint">{t(language, 'contributePixScan')}</p>
+          <button type="button" className="support-pix-btn" onClick={() => void copyPixKey()} title={t(language, 'contributeCopy')}>
+            {copied ? <Check size={15} /> : <Copy size={15} />}
+            {copied ? t(language, 'contributeCopied') : 'Copiar PIX'}
+          </button>
+          <input className="support-pix-input" readOnly value={PIX_KEY} aria-label={t(language, 'contributePixKey')} />
+        </section>
 
-      <p className="contribution-footer">{t(language, 'contributeFooter')}</p>
+        <section className="support-pane support-pane-stripe">
+          <span className="support-pane-tag">STRIPE · INTERNACIONAL</span>
+          <div className="support-heart-tile" aria-hidden="true">
+            <Heart size={24} />
+          </div>
+          <h4>{t(language, 'contributeStripeTitle')}</h4>
+          <p className="support-pane-hint left">{t(language, 'contributeStripeHint')}</p>
+          <button
+            type="button"
+            className="support-stripe-btn"
+            onClick={() => window.open(STRIPE_DONATE_URL, '_blank', 'noopener,noreferrer')}
+          >
+            <CreditCard size={15} />
+            {t(language, 'contributeStripeButton')}
+            <ExternalLink size={14} />
+          </button>
+          <button type="button" className="support-copy-link" onClick={() => void copyStripeLink()}>
+            {stripeCopied ? <Check size={14} /> : <Copy size={14} />}
+            {stripeCopied ? 'Link do Stripe copiado!' : 'Copiar link do Stripe'}
+          </button>
+          <p className="support-voluntary-note">{t(language, 'contributeFooter')}</p>
+        </section>
+      </div>
     </aside>
   )
 }

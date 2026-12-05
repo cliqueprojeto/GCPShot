@@ -28,6 +28,9 @@ import { authorizeKwinScreenshots, isWaylandSession, linuxHelperPath, silentLinu
 import { detectDesktop, readDesktopShortcuts, type DesktopShortcuts } from './desktopShortcuts'
 import { KdeShortcuts } from './kdeShortcuts'
 import { checkForUpdates, downloadAndInstall, getUpdateStatus, onUpdateStatus, setLastCheck } from './updater'
+import { disposeOcrWorker, recognizeImageText, recognizeWordsForPdf } from './ocr'
+import type { OcrRequest } from '../shared/ocr'
+import { getThemeById } from '../shared/themes'
 import { brokenOnPlatform, canonicalShortcut, globalShortcutKeys, shortcutCandidates, shortcutIdentity, validGlobalShortcut, type GlobalShortcutKey, type ShortcutInfo } from '../shared/shortcuts'
 
 type MainView = 'home' | 'studio' | 'colors' | 'palettes'
@@ -92,6 +95,7 @@ const shortcutKeys: Array<keyof AppSettings> = [
   'saveShortcut',
   'printShortcut',
   'whatsappShortcut',
+  'ocrShortcut',
   'undoShortcut',
   'redoShortcut',
   'selectShortcut',
@@ -289,12 +293,13 @@ function createMainWindow(mainView: MainView = 'home'): void {
     return
   }
 
+  const themeBg = settings ? getThemeById(settings.theme).windowBg : '#0c0d14'
   mainWindow = new BrowserWindow({
-    width: 1180,
+    width: 1240,
     height: 860,
     minWidth: 900,
     minHeight: 640,
-    backgroundColor: '#13091f',
+    backgroundColor: themeBg,
     title: 'GCPShot',
     icon: getAppIcon(),
     webPreferences: {
@@ -308,15 +313,17 @@ function createMainWindow(mainView: MainView = 'home'): void {
   mainWindow.setMenu(null)
   if (showWelcome && mainView === 'home') void mainWindow.loadFile(join(__dirname, '../../build/welcome.html'))
   else loadRenderer(mainWindow, false, 'region', mainView)
+  const isAllowedExternal = (url: string): boolean =>
+    isProjectSiteUrl(url) || url === 'https://donate.stripe.com/fZu4gzeBSfhbd7451F6Ri00'
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isProjectSiteUrl(url)) {
+    if (isAllowedExternal(url)) {
       void shell.openExternal(url)
     }
 
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (isProjectSiteUrl(url)) {
+    if (isAllowedExternal(url)) {
       event.preventDefault()
       void shell.openExternal(url)
     }
@@ -565,6 +572,7 @@ function createTray(): void {
     Menu.buildFromTemplate([
       { label: 'Capturar região', icon: trayMenuIcon('region'), click: () => afterTrayMenu(() => beginCapture('region')) },
       { label: 'Capturar tela inteira', icon: trayMenuIcon('fullscreen'), click: () => afterTrayMenu(() => beginCapture('fullscreen')) },
+      { label: 'Capturar texto (OCR)', icon: trayMenuIcon('ocr'), click: () => afterTrayMenu(() => beginCapture('ocr')) },
       { type: 'separator' },
       { label: 'Abrir o Estúdio', icon: trayMenuIcon('studio'), click: openStudioWindow },
       { label: 'Color Lab', icon: trayMenuIcon('colors'), click: () => openColorWindow('colors') },
@@ -829,6 +837,101 @@ async function rememberCapture(image: Electron.NativeImage): Promise<void> {
   catch (error) { console.error('GCPShot: não foi possível atualizar a biblioteca de capturas.', error) }
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** Exports a pixel-identical PDF with an invisible selectable/searchable OCR text layer positioned over the exact word coordinates. */
+async function exportImageToSearchablePdf(image: Electron.NativeImage, filePath: string): Promise<void> {
+  const { width, height } = image.getSize()
+  const safeW = Math.max(1, width)
+  const safeH = Math.max(1, height)
+  const pngBuffer = image.toPNG()
+
+  // Run embedded offline OCR with a generous timeout so blank/tiny images never delay export.
+  const words = await Promise.race([
+    recognizeWordsForPdf(pngBuffer, settings?.language ?? 'auto'),
+    new Promise<Awaited<ReturnType<typeof recognizeWordsForPdf>>>((resolve) => setTimeout(() => resolve([]), 12000))
+  ]).catch(() => [])
+
+  // Fit page size cleanly in inches (96 DPI nominal, capped to reasonable bounds while preserving exact aspect ratio).
+  let pageWidthIn = safeW / 96
+  let pageHeightIn = safeH / 96
+  const maxIn = 14
+  if (Math.max(pageWidthIn, pageHeightIn) > maxIn) {
+    const ratio = maxIn / Math.max(pageWidthIn, pageHeightIn)
+    pageWidthIn *= ratio
+    pageHeightIn *= ratio
+  }
+  const minIn = 2.5
+  if (Math.min(pageWidthIn, pageHeightIn) < minIn) {
+    const ratio = minIn / Math.min(pageWidthIn, pageHeightIn)
+    pageWidthIn = Math.min(maxIn, pageWidthIn * ratio)
+    pageHeightIn = Math.min(maxIn, pageHeightIn * ratio)
+  }
+
+  const textSpans = words
+    .map((word) => {
+      const left = ((word.x0 / safeW) * 100).toFixed(3)
+      const top = ((word.y0 / safeH) * 100).toFixed(3)
+      const boxW = Math.max(0.2, ((word.x1 - word.x0) / safeW) * 100).toFixed(3)
+      const boxH = Math.max(0.3, ((word.y1 - word.y0) / safeH) * 100)
+      const fontSize = Math.max(4, boxH * pageHeightIn * 72 * 0.84).toFixed(1)
+      return `<span style="left:${left}%;top:${top}%;width:${boxW}%;height:${boxH.toFixed(3)}%;font-size:${fontSize}pt;">${escapeHtml(word.text)} </span>`
+    })
+    .join('')
+
+  const dataUrl = `data:image/png;base64,${pngBuffer.toString('base64')}`
+  const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  @page { size: ${pageWidthIn.toFixed(3)}in ${pageHeightIn.toFixed(3)}in; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #fff; }
+  .pdf-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  .pdf-page img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; }
+  .ocr-layer { position: absolute; inset: 0; pointer-events: auto; }
+  .ocr-layer span {
+    position: absolute;
+    color: rgba(0, 0, 0, 0);
+    line-height: 1;
+    white-space: nowrap;
+    font-family: Arial, Helvetica, sans-serif;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+</style>
+</head>
+<body>
+  <div class="pdf-page">
+    <img src="${dataUrl}" alt="" />
+    <div class="ocr-layer">${textSpans}</div>
+  </div>
+</body>
+</html>`
+
+  const pdfWindow = new BrowserWindow({
+    show: false,
+    width: Math.round(pageWidthIn * 96),
+    height: Math.round(pageHeightIn * 96),
+    title: 'Exportar PDF com OCR - GCPShot',
+    icon: getAppIcon(),
+    webPreferences: { sandbox: true }
+  })
+  try {
+    await pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdfBytes = await pdfWindow.webContents.printToPDF({
+      printBackground: true,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      pageSize: { width: pageWidthIn, height: pageHeightIn }
+    })
+    await writeFile(filePath, pdfBytes)
+  } finally {
+    if (!pdfWindow.isDestroyed()) pdfWindow.destroy()
+  }
+}
+
 function registerIpc(): void {
   ipcMain.handle('app:welcome-finish', async (event, view: MainView) => {
     if (event.sender !== mainWindow?.webContents || !['home', 'studio', 'colors'].includes(view)) return
@@ -943,20 +1046,7 @@ function registerIpc(): void {
         const chosenExtension = extname(filePath).toLowerCase()
 
         if (chosenExtension === '.pdf') {
-          const pdfWindow = new BrowserWindow({ show: false, title: 'Exportar PDF - GCPShot', icon: getAppIcon(), webPreferences: { sandbox: true } })
-          const html = encodeURIComponent(`
-          <!doctype html>
-          <html>
-            <body style="margin:0;display:grid;place-items:center;min-height:100vh;">
-              <img src="${image.toDataURL()}" style="max-width:100%;max-height:100vh;" />
-            </body>
-          </html>
-        `)
-
-          try {
-            await pdfWindow.loadURL(`data:text/html;charset=utf-8,${html}`)
-            await writeFile(filePath, await pdfWindow.webContents.printToPDF({ printBackground: true }))
-          } finally { if (!pdfWindow.isDestroyed()) pdfWindow.destroy() }
+          await exportImageToSearchablePdf(image, filePath)
         } else {
           await writeFile(filePath, chosenExtension === '.png' ? image.toPNG() : image.toJPEG(92))
         }
@@ -1039,6 +1129,20 @@ function registerIpc(): void {
       return { ok: true }
     } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Não foi possível abrir o WhatsApp Web.' } }
   })
+  ipcMain.handle('ocr:recognize', async (_event, request: OcrRequest) => {
+    return recognizeImageText(request)
+  })
+  ipcMain.handle('ocr:copy-text', (event, text: string, closeCapture = false): CaptureResult => {
+    if (typeof text !== 'string' || !text.trim()) {
+      return { ok: false, error: 'Nenhum texto para copiar.' }
+    }
+    clipboard.writeText(text)
+    if (closeCapture) {
+      closeCaptureForSender(event.sender.id)
+    }
+    notify('Texto extraído (OCR)', 'Texto copiado para a área de transferência.', 'home')
+    return { ok: true }
+  })
   ipcMain.handle('updates:status', () => getUpdateStatus())
   ipcMain.handle('updates:check', () => runUpdateCheck(false))
   ipcMain.handle('updates:install', () => installUpdateAndQuit())
@@ -1108,21 +1212,46 @@ function registerIpc(): void {
 
     return { ok: true, files }
   })
-  ipcMain.handle('studio:export-image', async (_event, dataUrl: string): Promise<CaptureResult> => {
+  ipcMain.handle('studio:export-image', async (_event, dataUrl: string, format: 'png' | 'jpeg' | 'webp' | 'pdf' = 'png'): Promise<CaptureResult> => {
+    const ext = format === 'jpeg' ? 'jpg' : format === 'webp' ? 'webp' : format === 'pdf' ? 'pdf' : 'png'
+    const filters = format === 'pdf'
+      ? [{ name: 'PDF pesquisável (com OCR)', extensions: ['pdf'] }, { name: 'Imagem PNG', extensions: ['png'] }]
+      : format === 'jpeg'
+        ? [{ name: 'Imagem JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'Imagem PNG', extensions: ['png'] }, { name: 'PDF pesquisável (com OCR)', extensions: ['pdf'] }]
+        : format === 'webp'
+          ? [{ name: 'Imagem WebP', extensions: ['webp'] }, { name: 'Imagem PNG', extensions: ['png'] }, { name: 'PDF pesquisável (com OCR)', extensions: ['pdf'] }]
+          : [{ name: 'Imagem PNG', extensions: ['png'] }, { name: 'Imagem JPEG', extensions: ['jpg', 'jpeg'] }, { name: 'PDF pesquisável (com OCR)', extensions: ['pdf'] }]
     const { canceled, filePath } = await saveDialog(mainWindow, {
       title: 'Exportar imagem do estúdio',
-      defaultPath: `GCPShot-Studio-${new Date().toISOString().replace(/[:.]/g, '-')}.png`,
-      filters: [{ name: 'Imagem PNG', extensions: ['png'] }]
+      defaultPath: `GCPShot-Studio-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`,
+      filters
     })
 
     if (canceled || !filePath) {
       return { ok: false, error: 'Exportação cancelada.' }
     }
 
-    const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, '')
-    await writeFile(filePath, Buffer.from(base64, 'base64'))
-    notify('Estúdio GCPShot', 'Imagem exportada com sucesso.')
+    const chosen = extname(filePath).toLowerCase()
+    if (chosen === '.pdf') {
+      const image = nativeImage.createFromDataURL(dataUrl)
+      if (image.isEmpty()) return { ok: false, error: 'Imagem inválida para exportar em PDF.' }
+      await exportImageToSearchablePdf(image, filePath)
+    } else if (chosen === '.jpg' || chosen === '.jpeg') {
+      const image = nativeImage.createFromDataURL(dataUrl)
+      await writeFile(filePath, image.toJPEG(92))
+    } else {
+      const base64 = dataUrl.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '')
+      await writeFile(filePath, Buffer.from(base64, 'base64'))
+    }
+    notify('Estúdio GCPShot', chosen === '.pdf' ? 'PDF pesquisável (OCR) exportado com sucesso.' : 'Imagem exportada com sucesso.')
     return { ok: true, path: filePath }
+  })
+  ipcMain.handle('studio:copy-image', async (_event, dataUrl: string): Promise<CaptureResult> => {
+    const image = nativeImage.createFromDataURL(dataUrl)
+    if (image.isEmpty()) return { ok: false, error: 'Não foi possível copiar a imagem.' }
+    clipboard.writeImage(image)
+    notify('Estúdio GCPShot', 'Imagem copiada para a área de transferência.', 'studio')
+    return { ok: true }
   })
   ipcMain.handle('studio:pick-videos', async (): Promise<{ ok: boolean; files: Array<{ name: string; dataUrl: string; mimeType: string }>; error?: string }> => {
     const { canceled, filePaths } = await openDialog(mainWindow, {
@@ -1272,6 +1401,12 @@ function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
       throw error
     }
     if (next.startWithWindows !== previous.startWithWindows) applyLoginItemSettings()
+    if (next.theme !== previous.theme && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor(getThemeById(next.theme).windowBg)
+    }
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.send('settings:updated', settings)
+    }
     createTray()
     return settings
   })
@@ -1361,6 +1496,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   isQuitting = true
+  void disposeOcrWorker()
   colorPickerProcess?.kill()
   if (liveColorWindow && !liveColorWindow.isDestroyed()) liveColorWindow.destroy()
   closeColorToast()

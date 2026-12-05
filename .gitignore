@@ -10,4 +10,10 @@ release/
 Thumbs.db
 build/GCPShot.LiveColor.exe
 build/GCPShot.LiveColor
+build/tessdata/
 *.tsbuildinfo
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+

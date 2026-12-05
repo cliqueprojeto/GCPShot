@@ -1,6 +1,8 @@
 import type { AppLanguage } from './i18n'
 import type { UpdateCheckMode } from './updates'
 import type { AudioSource, VideoQuality, VideoResolution, WebcamShape } from './record'
+import type { AppThemeId } from './themes'
+import { DEFAULT_THEME_ID } from './themes'
 
 export type CaptureRect = {
   x: number
@@ -49,8 +51,14 @@ export type CaptureResult = {
   error?: string
 }
 
-export type CaptureMode = 'region' | 'fullscreen'
+export type CaptureMode = 'region' | 'fullscreen' | 'ocr'
 export type RecordMode = 'region' | 'fullscreen'
+
+export type ArrowStyle = 'snagit' | 'classic' | 'stealth' | 'wide' | 'double' | 'open'
+export type StrokeLineStyle = 'solid' | 'dashed' | 'dotted'
+export type ShapeFillMode = 'none' | 'tinted' | 'solid'
+export type NumStampStyle = 'circle' | 'rounded' | 'outline'
+export type TextBackgroundMode = 'none' | 'pill' | 'card'
 
 type TextAction<T extends 'text' | 'bubble'> = {
   id: string
@@ -61,12 +69,14 @@ type TextAction<T extends 'text' | 'bubble'> = {
   text: string
   bubbleStyle?: 'speech' | 'caption' | 'thought'
   backgroundMode?: 'filled' | 'transparent' | 'outline'
+  textBackground?: TextBackgroundMode
+  strokeShadow?: boolean
 }
 
 export type ShapeTool = 'line' | 'arrow' | 'rect' | 'ellipse' | 'star' | 'magnifier' | 'blur' | 'pixelate' | 'measure'
 
 export type CaptureAction =
-  | { id: string; tool: 'pen'; color: string; size: number; points: Array<{ x: number; y: number }> }
+  | { id: string; tool: 'pen'; color: string; size: number; points: Array<{ x: number; y: number }>; highlightMode?: boolean; strokeShadow?: boolean }
   | {
       id: string
       tool: ShapeTool
@@ -74,9 +84,15 @@ export type CaptureAction =
       size: number
       from: { x: number; y: number }
       to: { x: number; y: number }
+      arrowStyle?: ArrowStyle
+      lineStyle?: StrokeLineStyle
+      strokeShadow?: boolean
+      shapeFill?: ShapeFillMode
+      cornerRadius?: number
       magnifierMode?: 'ellipse' | 'rectangle'
       magnifierRounded?: boolean
       magnifierCornerRadius?: number
+      magnifierZoom?: number
       showOutline?: boolean
       pixelsPerCm?: number
     }
@@ -98,6 +114,7 @@ export type CaptureAction =
       size: number
       at: { x: number; y: number }
       number: number
+      numStampStyle?: NumStampStyle
     }
   | {
       id: string
@@ -135,6 +152,7 @@ export type AppSettings = {
   saveShortcut: string
   printShortcut: string
   whatsappShortcut: string
+  ocrShortcut: string
   undoShortcut: string
   redoShortcut: string
   selectShortcut: string
@@ -158,6 +176,7 @@ export type AppSettings = {
   shortcutScheme?: number
   defaultFormat: 'png' | 'jpg'
   language: AppLanguage
+  theme: AppThemeId
   videoQuality: VideoQuality
   videoFps: 24 | 30 | 60
   videoResolution: VideoResolution
@@ -189,6 +208,7 @@ export type SettingsShortcutKey = keyof Pick<
   | 'saveShortcut'
   | 'printShortcut'
   | 'whatsappShortcut'
+  | 'ocrShortcut'
   | 'undoShortcut'
   | 'redoShortcut'
   | 'selectShortcut'
@@ -229,6 +249,7 @@ export const defaultAppSettings: AppSettings = {
   saveShortcut: 'Ctrl+S',
   printShortcut: 'Ctrl+P',
   whatsappShortcut: 'Ctrl+Shift+W',
+  ocrShortcut: 'Ctrl+Shift+O',
   undoShortcut: 'Ctrl+Z',
   redoShortcut: 'Ctrl+Y',
   selectShortcut: 'V',
@@ -250,6 +271,7 @@ export const defaultAppSettings: AppSettings = {
   printScreenShortcut: true,
   defaultFormat: 'png',
   language: 'auto',
+  theme: DEFAULT_THEME_ID,
   videoQuality: 'balanced',
   videoFps: 30,
   videoResolution: 'auto',

@@ -5,6 +5,7 @@ import type { ColorLibrary, ColorResult } from '../shared/colors'
 import type { StoredCapture } from '../shared/studio'
 import type { ShortcutInfo } from '../shared/shortcuts'
 import type { UpdateStatus } from '../shared/updates'
+import type { OcrRequest, OcrResult } from '../shared/ocr'
 
 const api = {
   finishWelcome: (view: 'home' | 'studio' | 'colors'): Promise<void> => ipcRenderer.invoke('app:welcome-finish', view),
@@ -43,6 +44,10 @@ const api = {
     ipcRenderer.invoke('capture:print', payload),
   shareWhatsApp: (payload: CaptureExportPayload): Promise<CaptureResult> =>
     ipcRenderer.invoke('capture:share-whatsapp', payload),
+  recognizeOcr: (request: OcrRequest): Promise<OcrResult> =>
+    ipcRenderer.invoke('ocr:recognize', request),
+  copyOcrText: (text: string, closeCapture = false): Promise<CaptureResult> =>
+    ipcRenderer.invoke('ocr:copy-text', text, closeCapture),
   getUpdateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:status'),
   checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:check'),
   installUpdate: (): Promise<void> => ipcRenderer.invoke('updates:install'),
@@ -64,6 +69,11 @@ const api = {
   updateSettings: (settings: Partial<AppSettings>): Promise<AppSettings> =>
     ipcRenderer.invoke('settings:update', settings),
   resetSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:reset'),
+  onSettingsUpdated: (callback: (settings: AppSettings) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, next: AppSettings): void => callback(next)
+    ipcRenderer.on('settings:updated', listener)
+    return () => ipcRenderer.removeListener('settings:updated', listener)
+  },
   showMainWindow: (): Promise<void> => ipcRenderer.invoke('window:show-main'),
   openSettingsWindow: (): Promise<void> => ipcRenderer.invoke('window:open-settings'),
   openStudioWindow: (): Promise<void> => ipcRenderer.invoke('window:open-studio'),
@@ -92,7 +102,10 @@ const api = {
     return () => ipcRenderer.removeListener('capture:image', listener)
   },
   pickStudioImages: (): Promise<StudioPickResult> => ipcRenderer.invoke('studio:pick-images'),
-  exportStudioImage: (dataUrl: string): Promise<CaptureResult> => ipcRenderer.invoke('studio:export-image', dataUrl),
+  exportStudioImage: (dataUrl: string, format: 'png' | 'jpeg' | 'webp' | 'pdf' = 'png'): Promise<CaptureResult> =>
+    ipcRenderer.invoke('studio:export-image', dataUrl, format),
+  copyStudioImage: (dataUrl: string): Promise<CaptureResult> =>
+    ipcRenderer.invoke('studio:copy-image', dataUrl),
   pickStudioVideos: (): Promise<StudioVideoPickResult> => ipcRenderer.invoke('studio:pick-videos'),
   exportStudioVideoProject: (project: string): Promise<CaptureResult> => ipcRenderer.invoke('studio:export-video-project', project)
 }

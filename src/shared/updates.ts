@@ -69,6 +69,9 @@ export function matchUpdateAsset(names: string[], platform: string, arch: string
     if (linuxPackage === 'rpm') return find((value) => value.endsWith('.rpm') && /x86_64|amd64|x64/.test(value))
     return find((value) => value.endsWith('.deb') && /amd64|x86_64|x64/.test(value))
   }
+  if (platform === 'android') {
+    return find((value) => value.endsWith('.apk') && value.includes('android')) ?? find((value) => value.endsWith('.apk'))
+  }
   return null
 }
 

@@ -6,7 +6,7 @@ const { join } = require('node:path')
 
 const [dir, tag, notesFile] = process.argv.slice(2)
 if (!dir || !tag || !notesFile) throw new Error('Usage: make-update-manifest.cjs <dir> <tag> <notes.md> [--prerelease]')
-const installers = readdirSync(dir).filter((name) => /\.(exe|dmg|deb|rpm|pkg\.tar\.zst)$/.test(name)).sort()
+const installers = readdirSync(dir).filter((name) => /\.(exe|dmg|deb|rpm|pkg\.tar\.zst|apk)$/.test(name)).sort()
 if (!installers.length) throw new Error(`No installers found in ${dir}`)
 const version = tag.replace(/^v/, '')
 const manifest = {

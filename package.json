@@ -1,6 +1,6 @@
 {
   "name": "gcpshot",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "license": "GPL-3.0-or-later",
   "description": "GCPShot - captura de tela premium da Gestão Cultural Pro.",
   "main": "out/main/index.js",
@@ -9,11 +9,11 @@
   "private": true,
   "desktopName": "gcpshot.desktop",
   "scripts": {
-    "test": "node scripts/test-colors.cjs && node scripts/test-branding-unit.cjs && node scripts/test-shortcuts-measurement.cjs && node scripts/test-updates.cjs",
+    "test": "node scripts/test-colors.cjs && node scripts/test-branding-unit.cjs && node scripts/test-shortcuts-measurement.cjs && node scripts/test-updates.cjs && node scripts/test-v090-features.cjs",
     "build:brand": "node scripts/build-brand-assets.cjs",
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "build": "node scripts/build-live-picker.cjs && npm run typecheck && electron-vite build",
+    "build": "node scripts/prepare-ocr-assets.cjs && node scripts/build-live-picker.cjs && npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "dist": "npm run build && electron-builder --win nsis",
     "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
@@ -28,7 +28,13 @@
     "files": [
       "out/**/*",
       "build/**/*",
+      "!build/tessdata/**/*",
+      "!node_modules/@tesseract.js-data/**/*",
       "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**"
     ],
     "win": {
       "signAndEditExecutable": true,
@@ -41,6 +47,10 @@
         {
           "from": "build/GCPShot.LiveColor.exe",
           "to": "GCPShot.LiveColor.exe"
+        },
+        {
+          "from": "build/tessdata",
+          "to": "tessdata"
         }
       ],
       "icon": "build/icon.ico",
@@ -69,6 +79,10 @@
         {
           "from": "build/GCPShot.LiveColor",
           "to": "GCPShot.LiveColor"
+        },
+        {
+          "from": "build/tessdata",
+          "to": "tessdata"
         }
       ],
       "extendInfo": {
@@ -110,6 +124,10 @@
         {
           "from": "build/GCPShot.LiveColor",
           "to": "GCPShot.LiveColor"
+        },
+        {
+          "from": "build/tessdata",
+          "to": "tessdata"
         }
       ]
     },
@@ -150,10 +168,14 @@
     }
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/por": "^1.0.0",
+    "@tesseract.js-data/spa": "^1.0.0",
     "lucide-react": "^1.59.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-image-crop": "^11.1.2"
+    "react-image-crop": "^11.1.2",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.1.0",

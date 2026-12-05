@@ -1,6 +1,6 @@
-const TOOLBAR_WIDTH = 720
-const TOOLBAR_HEIGHT = 46
-const TOOLBAR_OPTIONS_HEIGHT = 52
+const TOOLBAR_WIDTH = 790
+const TOOLBAR_HEIGHT = 48
+const TOOLBAR_OPTIONS_HEIGHT = 60
 const TOOLBAR_GAP = 14
 
 export type Point = { x: number; y: number }
@@ -36,6 +36,18 @@ export function clampToolbarPosition(position: Point, hasOptionsRow = false): Po
 export function getToolbarPositionForRect(rect: CaptureRect, hasOptionsRow = false): Point {
   const toolbarBlockHeight = TOOLBAR_HEIGHT + (hasOptionsRow ? TOOLBAR_OPTIONS_HEIGHT + 8 : 0)
   const centerX = rect.x + rect.width / 2 - TOOLBAR_WIDTH / 2
+
+  // Fullscreen or near-fullscreen capture: dock cleanly at bottom-center inside the screen
+  if (rect.width >= window.innerWidth - 24 && rect.height >= window.innerHeight - 24) {
+    return clampToolbarPosition(
+      {
+        x: rect.x + rect.width / 2 - TOOLBAR_WIDTH / 2,
+        y: rect.y + rect.height - toolbarBlockHeight - 26
+      },
+      hasOptionsRow
+    )
+  }
+
   let y = rect.y + rect.height + TOOLBAR_GAP
 
   if (y + toolbarBlockHeight > window.innerHeight - 14) {
@@ -43,7 +55,7 @@ export function getToolbarPositionForRect(rect: CaptureRect, hasOptionsRow = fal
   }
 
   if (y < 14) {
-    y = rect.y + rect.height + TOOLBAR_GAP
+    y = rect.y + rect.height - toolbarBlockHeight - 18
   }
 
   return clampToolbarPosition({ x: centerX, y }, hasOptionsRow)

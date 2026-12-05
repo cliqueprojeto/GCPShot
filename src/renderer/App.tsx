@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AppSettings,
+  ArrowStyle,
   CaptureAction,
   ShapeAction,
   CaptureExportPayload,
@@ -8,18 +9,49 @@ import type {
   CaptureMode,
   CaptureRect,
   CaptureSegment,
-  SettingsShortcutKey
+  NumStampStyle,
+  SettingsShortcutKey,
+  ShapeFillMode,
+  StrokeLineStyle,
+  TextBackgroundMode
 } from '../shared/capture'
 import { LiveColorOverlay } from './LiveColorOverlay'
 import { defaultAppSettings } from '../shared/capture'
 import type { AppLanguage } from '../shared/i18n'
 import { t } from '../shared/i18n'
+import { applyThemeToDocument } from '../shared/themes'
+import type { UpdateStatus } from '../shared/updates'
+import type { Palette as ColorLabPalette } from '../shared/colors'
+import { cleanOcrText, type OcrResult } from '../shared/ocr'
 import packageJson from '../../package.json'
 import appIcon from '../../build/icon.png'
-import { Scan, Monitor, Images, Pipette, Palette, Crosshair, ArrowUpRight } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Crop,
+  Crosshair,
+  GripVertical,
+  Images,
+  Monitor,
+  Palette,
+  Pipette,
+  Scan,
+  ScanText,
+  SlidersHorizontal,
+  Sparkles,
+  SquareDashed
+} from 'lucide-react'
 import { WorkspaceShell } from './WorkspaceShell'
-import { ContributionPanel, GCP_SITE_URL } from './ContributionPanel'
-import { LandingButton } from './LandingButton'
+import { ContributionPanel } from './ContributionPanel'
+import { SupportModal } from './SupportModal'
+import { OcrModal, preprocessImageForOcr } from './OcrModal'
+import { CaptureSubOptions, type StampPreset, type StampTone } from './CaptureSubOptions'
+import {
+  buildSnagitArrowPolygon,
+  buildWideArrowPolygon,
+  dashArrayForLineStyle,
+  drawStyledArrowOnCanvas,
+  svgDashArrayForLineStyle
+} from './annotationRenderer'
 import { Studio } from './Studio'
 import { ColorLab } from './ColorLab'
 import {
@@ -38,7 +70,6 @@ import { SettingsPanel, type SettingsTab } from './SettingsPanel'
 import { defaultPixelsPerCm, drawMeasurement, measureLabel, validMeasureScale } from '../shared/measurement'
 import { MeasurementLine } from './MeasurementLine'
 
-type StampTone = Extract<CaptureAction, { tool: 'stamp' }>['tone']
 type PendingText = {
   tool: 'text' | 'bubble'
   at: Point
@@ -57,12 +88,15 @@ const isLiveColorMode = new URLSearchParams(window.location.search).get('livecol
 const isStudioMode = new URLSearchParams(window.location.search).get('studio') === '1'
 const initialColorView = new URLSearchParams(window.location.search).has('palettes') ? 'palettes' : new URLSearchParams(window.location.search).has('colors') ? 'colors' : null
 const initialCaptureMode = (new URLSearchParams(window.location.search).get('mode') ?? 'region') as CaptureMode
+
 const palettes = {
-  GCP: ['#7b2ff7', '#d94cff', '#ffcf70', '#ffffff', '#2b0f43'],
-  Lightshot: ['#ff3b58', '#ffcf70', '#48e59b', '#52a8ff', '#ffffff'],
-  Snagit: ['#ef4444', '#f97316', '#22c55e', '#2563eb', '#111827'],
-  Neutros: ['#ffffff', '#d1d5db', '#6b7280', '#111827', '#000000']
+  Snagit: ['#ef4444', '#f97316', '#facc15', '#22c55e', '#2563eb', '#a855f7'],
+  GCP: ['#6d4aff', '#d94cff', '#ffcf70', '#10b981', '#ffffff', '#1b1040'],
+  Lightshot: ['#ff3b58', '#ffcf70', '#48e59b', '#52a8ff', '#a855f7', '#ffffff'],
+  Pastel: ['#fda4af', '#fdba74', '#fde047', '#86efac', '#93c5fd', '#d8b4fe'],
+  Neutros: ['#ffffff', '#e5e7eb', '#9ca3af', '#4b5563', '#1f2937', '#000000']
 }
+
 const toolOptions = [
   'select',
   'move',
@@ -77,7 +111,7 @@ const toolOptions = [
   'numStamp'
 ] as const
 const shapeOptions = ['rect', 'ellipse', 'line', 'star'] as const
-const stampPresets = [
+const stampPresets: readonly StampPreset[] = [
   { label: 'APROVADO', tone: 'approved' },
   { label: 'REVISAR', tone: 'review' },
   { label: 'CONFIDENCIAL', tone: 'private' },
@@ -85,12 +119,21 @@ const stampPresets = [
   { label: 'GCP', tone: 'custom' }
 ] as const
 
-type StampPreset = {
-  label: string
-  tone: StampTone
-}
-
-const toolsWithOptions: EditorTool[] = ['bubble', 'stamp', 'magnifier', 'blur', 'pixelate']
+const toolsWithOptions: EditorTool[] = [
+  'pen',
+  'arrow',
+  'rect',
+  'ellipse',
+  'line',
+  'star',
+  'text',
+  'bubble',
+  'stamp',
+  'numStamp',
+  'magnifier',
+  'blur',
+  'pixelate'
+]
 const toolsWithOutlineToggle: EditorTool[] = ['blur', 'pixelate', 'magnifier']
 
 function getMagnifierCornerRadius(
@@ -229,17 +272,50 @@ function toolLabel(language: AppLanguage, tool: EditorTool): string {
   return key ? t(language, key) : tool
 }
 
+function hexWithAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '')
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16)
+    const g = parseInt(clean.slice(2, 4), 16)
+    const b = parseInt(clean.slice(4, 6), 16)
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  }
+  return hex
+}
+
 function Landing(): JSX.Element {
   const [view, setView] = useState<'home' | 'studio' | 'colors' | 'palettes'>(initialColorView ?? (isStudioMode ? 'studio' : 'home'))
   const [settings, setSettings] = useState<AppSettings>(defaultAppSettings)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [recordingShortcut, setRecordingShortcut] = useState<SettingsShortcutKey | null>(null)
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
   const [status, setStatus] = useState('')
   const [recent, setRecent] = useState<import('../shared/studio').StoredCapture[]>([])
   const language = settings.language
 
-  useEffect(() => { void window.gcpshot.getSettings().then(setSettings) }, [])
+  useEffect(() => {
+    void window.gcpshot.getSettings().then((loaded) => {
+      setSettings(loaded)
+      applyThemeToDocument(loaded.theme)
+    })
+    void window.gcpshot.getUpdateStatus().then(setUpdateStatus).catch(() => {})
+    const offSettings = window.gcpshot.onSettingsUpdated((next) => {
+      setSettings(next)
+      applyThemeToDocument(next.theme)
+    })
+    const offUpdates = window.gcpshot.onUpdateStatus(setUpdateStatus)
+    return () => {
+      offSettings()
+      offUpdates()
+    }
+  }, [])
+
+  useEffect(() => {
+    applyThemeToDocument(settings.theme)
+  }, [settings.theme])
+
   useEffect(() => { setStatus(t(language, 'readyToCapture', { shortcut: settings.captureShortcut })) }, [language, settings.captureShortcut])
   useEffect(() => window.gcpshot.onOpenSettings(() => setSettingsOpen(true)), [])
   useEffect(() => window.gcpshot.onOpenStudio(() => { setSettingsOpen(false); setView('studio') }), [])
@@ -257,41 +333,107 @@ function Landing(): JSX.Element {
     if (result.error) setStatus(result.error)
   }
   async function updateSetting(patch: Partial<AppSettings>): Promise<void> {
-    setSettings(await window.gcpshot.updateSettings(patch))
+    const next = await window.gcpshot.updateSettings(patch)
+    setSettings(next)
+    applyThemeToDocument(next.theme)
     setStatus(t(language, 'settingsUpdated'))
   }
   async function resetSettings(): Promise<void> {
-    setSettings(await window.gcpshot.resetSettings())
+    const next = await window.gcpshot.resetSettings()
+    setSettings(next)
+    applyThemeToDocument(next.theme)
     setRecordingShortcut(null)
     setStatus(t(language, 'settingsReset'))
   }
 
   const tools = [
-    { title: 'Capturar região', detail: 'Seleção livre da tela', shortcut: settings.captureShortcut, icon: Scan, action: () => void startCapture('region') },
-    { title: 'Tela inteira', detail: 'Capture seu monitor', shortcut: settings.fullscreenShortcut, icon: Monitor, action: () => void startCapture('fullscreen') },
-    { title: 'Estúdio de imagem', detail: 'Edite, componha e exporte', shortcut: settings.studioShortcut, icon: Images, action: () => setView('studio') },
-    { title: 'Color Lab', detail: 'Cores, harmonias e contraste', shortcut: '', icon: Pipette, action: () => setView('colors') },
-    { title: 'Minhas Paletas', detail: 'Sua biblioteca de cores', shortcut: '', icon: Palette, action: () => setView('palettes') },
-    { title: 'Live Color', detail: 'Uma cor em qualquer lugar', shortcut: settings.liveColorShortcut, icon: Crosshair, action: () => void liveColor() }
+    { title: 'Capturar região', detail: 'Seleção livre com anotações estilo Snagit', shortcut: settings.captureShortcut, icon: Scan, tone: 'primary', action: () => void startCapture('region') },
+    { title: 'Tela inteira', detail: 'Capture o monitor completo sem bordas', shortcut: settings.fullscreenShortcut, icon: Monitor, tone: 'screen', action: () => void startCapture('fullscreen') },
+    { title: 'Capturar texto (OCR)', detail: 'Escaneia e copia o texto automaticamente', shortcut: settings.ocrShortcut, icon: ScanText, tone: 'ocr', action: () => void startCapture('ocr') },
+    { title: 'Estúdio de imagem', detail: 'Molduras, filtros, PDF com OCR e camadas', shortcut: settings.studioShortcut, icon: Images, tone: 'studio', action: () => setView('studio') },
+    { title: 'Color Lab', detail: 'Cores, harmonias e contraste WCAG', shortcut: '', icon: Pipette, tone: 'color', action: () => setView('colors') },
+    { title: 'Minhas Paletas', detail: 'Sua biblioteca de cores em JSON e CSS', shortcut: '', icon: Palette, tone: 'palette', action: () => setView('palettes') },
+    { title: 'Live Color', detail: 'Conta-gotas com lupa em tempo real', shortcut: settings.liveColorShortcut, icon: Crosshair, tone: 'live', action: () => void liveColor() }
   ]
 
   return <>
-    <WorkspaceShell view={view} version={packageJson.version} shortcut={settings.liveColorShortcut} onNavigate={setView} onLiveColor={() => void liveColor()} onSettings={() => setSettingsOpen(true)}>
+    <WorkspaceShell
+      view={view}
+      version={packageJson.version}
+      shortcut={settings.liveColorShortcut}
+      language={language}
+      themeId={settings.theme}
+      updateStatus={updateStatus}
+      onNavigate={setView}
+      onLiveColor={() => void liveColor()}
+      onQuickOcr={() => void startCapture('ocr')}
+      onSettings={() => setSettingsOpen(true)}
+      onOpenSupport={() => setSupportOpen(true)}
+      onLanguageChange={(nextLang) => void updateSetting({ language: nextLang })}
+      onThemeChange={(nextTheme) => void updateSetting({ theme: nextTheme })}
+      onInstallUpdate={() => void window.gcpshot.installUpdate().catch(() => setSettingsOpen(true))}
+    >
       {view === 'studio' ? <Studio language={language} settings={settings} onBack={() => setView('home')} onOpenSettings={() => setSettingsOpen(true)} />
         : view === 'colors' || view === 'palettes' ? <ColorLab view={view} shortcut={settings.liveColorShortcut} onNavigate={setView} onSettings={() => setSettingsOpen(true)} />
         : <main className="workspace-home">
-          <header className="workspace-page-heading"><div><small>SEU WORKSPACE</small><h1>O que vamos criar hoje?</h1></div><img src={appIcon} alt="" /></header>
+          <header className="workspace-page-heading">
+            <div>
+              <small>SEU WORKSPACE</small>
+              <h1>O que vamos criar hoje?</h1>
+              <p>Capturas precisas, OCR embutido offline, PDF pesquisável e estúdio completo.</p>
+            </div>
+            <img src={appIcon} alt="" />
+          </header>
           <section className="workspace-tools" aria-label="Ferramentas">
-            {tools.map((item, index) => <button key={item.title} aria-label={'Abrir ' + item.title} className={'workspace-tool' + (index === 0 ? ' workspace-tool-primary' : '')} onClick={item.action}><item.icon size={24} strokeWidth={1.7} /><span><strong>{item.title}</strong><small>{item.detail}</small>{item.shortcut && <kbd>{item.shortcut}</kbd>}</span><ArrowUpRight size={17} /></button>)}
+            {tools.map((item) => (
+              <button
+                key={item.title}
+                aria-label={'Abrir ' + item.title}
+                className={
+                  'workspace-tool' +
+                  (item.tone === 'primary' ? ' workspace-tool-primary' : ` tool-tone-${item.tone}`)
+                }
+                onClick={item.action}
+              >
+                <item.icon size={22} strokeWidth={1.8} />
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>{item.detail}</small>
+                  {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                </span>
+                <ArrowUpRight size={17} />
+              </button>
+            ))}
           </section>
           <p role="status" className="workspace-home-status">{status}</p>
-          <section className="workspace-recents"><header className="workspace-section-heading"><h2>Capturas recentes</h2><button onClick={() => setView('studio')}>Ver no Estúdio</button></header>
-            {recent.length ? <div className="workspace-recent-list">{recent.map((image) => <button key={image.id} onClick={() => setView('studio')}><img src={image.dataUrl} alt={image.name} /><span>{image.name}</span></button>)}</div> : <p className="workspace-empty">Suas próximas capturas aparecerão aqui.</p>}
+          <section className="workspace-recents">
+            <header className="workspace-section-heading">
+              <h2>Capturas recentes</h2>
+              <button onClick={() => setView('studio')}>Ver no Estúdio</button>
+            </header>
+            {recent.length ? (
+              <div className="workspace-recent-list">
+                {recent.map((image) => (
+                  <div key={image.id} className="workspace-recent-card">
+                    <button onClick={() => setView('studio')}>
+                      <img src={image.dataUrl} alt={image.name} />
+                      <span>{image.name}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="workspace-empty">Suas próximas capturas aparecerão aqui.</p>
+            )}
           </section>
-          <section className="workspace-support" aria-labelledby="workspace-support-title"><h2 id="workspace-support-title">Apoie o GCPShot</h2><ContributionPanel language={language} /></section>
+          <section className="workspace-support" aria-labelledby="workspace-support-title">
+            <h2 id="workspace-support-title">Apoie o GCPShot</h2>
+            <ContributionPanel language={language} />
+          </section>
         </main>}
     </WorkspaceShell>
     {settingsOpen && <SettingsPanel settings={settings} language={language} settingsTab={settingsTab} recordingShortcut={recordingShortcut} onTabChange={setSettingsTab} onClose={() => setSettingsOpen(false)} onUpdateSetting={updateSetting} onReset={() => void resetSettings()} onRecordingShortcutChange={setRecordingShortcut} />}
+    {supportOpen && <SupportModal onClose={() => setSupportOpen(false)} />}
   </>
 }
 
@@ -309,9 +451,19 @@ function CaptureOverlay(): JSX.Element {
   const [selectedRect, setSelectedRect] = useState<CaptureRect | null>(null)
   const [tool, setTool] = useState<EditorTool>('select')
   const [openMenu, setOpenMenu] = useState<ToolbarMenu>(null)
-  const [paletteName, setPaletteName] = useState<keyof typeof palettes>('GCP')
-  const [color, setColor] = useState('#d94cff')
+  const [paletteName, setPaletteName] = useState<keyof typeof palettes>('Snagit')
+  const [userPalettes, setUserPalettes] = useState<ColorLabPalette[]>([])
+  const [color, setColor] = useState('#ef4444')
   const [size, setSize] = useState(4)
+  const [arrowStyle, setArrowStyle] = useState<ArrowStyle>('snagit')
+  const [lineStyle, setLineStyle] = useState<StrokeLineStyle>('solid')
+  const [strokeShadow, setStrokeShadow] = useState(true)
+  const [shapeFill, setShapeFill] = useState<ShapeFillMode>('none')
+  const [rectCornerRadius, setRectCornerRadius] = useState(8)
+  const [highlightMode, setHighlightMode] = useState(false)
+  const [textBackground, setTextBackground] = useState<TextBackgroundMode>('pill')
+  const [numStampStyle, setNumStampStyle] = useState<NumStampStyle>('circle')
+  const [magnifierZoom, setMagnifierZoom] = useState(2.15)
   const [privacyIntensity, setPrivacyIntensity] = useState(8)
   const [bubbleStyle, setBubbleStyle] = useState<'speech' | 'caption' | 'thought'>('speech')
   const [bubbleBackground, setBubbleBackground] = useState<'filled' | 'transparent' | 'outline'>('filled')
@@ -331,6 +483,10 @@ function CaptureOverlay(): JSX.Element {
   const [draftAction, setDraftAction] = useState<CaptureAction | null>(null)
   const [pixelsPerCm, setPixelsPerCm] = useState(defaultPixelsPerCm)
   const [referenceCm, setReferenceCm] = useState(1)
+  const [fullscreenActive, setFullscreenActive] = useState(initialCaptureMode === 'fullscreen')
+  const [ocrScanning, setOcrScanning] = useState(false)
+  const [ocrModalImage, setOcrModalImage] = useState<string | null>(null)
+  const [ocrInitialResult, setOcrInitialResult] = useState<OcrResult | null>(null)
 
   function changeMeasureScale(value: number): void {
     if (!validMeasureScale(value)) return
@@ -372,7 +528,15 @@ function CaptureOverlay(): JSX.Element {
   }, [current, selectedRect, start])
 
   useEffect(() => {
-    void window.gcpshot.getSettings().then(setSettings)
+    void window.gcpshot.getSettings().then((loaded) => {
+      setSettings(loaded)
+      applyThemeToDocument(loaded.theme)
+    })
+    void window.gcpshot.getColorLibrary().then((lib) => setUserPalettes(lib.palettes.slice(0, 6))).catch(() => {})
+    return window.gcpshot.onSettingsUpdated((next) => {
+      setSettings(next)
+      applyThemeToDocument(next.theme)
+    })
   }, [])
 
   useEffect(() => {
@@ -408,13 +572,17 @@ function CaptureOverlay(): JSX.Element {
   const captureBackdrop = backdropDataUrl ?? payload?.dataUrl ?? ''
 
   useEffect(() => {
-    if (!selectedRect || !captureBackdrop || !(payload?.autoCopy || settings.autoCopyAfterCapture) || autoCopyStarted.current) return
+    if (!selectedRect || !captureBackdrop || !(payload?.autoCopy || settings.autoCopyAfterCapture) || autoCopyStarted.current || initialCaptureMode === 'ocr') return
     autoCopyStarted.current = true
     void copySelection()
   }, [selectedRect, captureBackdrop, payload?.autoCopy, settings.autoCopyAfterCapture])
 
   useEffect(() => {
-    setStatus(t(language, 'dragSelect'))
+    setStatus(
+      initialCaptureMode === 'ocr'
+        ? 'Arraste para selecionar o texto — OCR automático e cópia instantânea.'
+        : t(language, 'dragSelect')
+    )
   }, [language])
 
   useEffect(() => {
@@ -423,6 +591,15 @@ function CaptureOverlay(): JSX.Element {
         paletteName: keyof typeof palettes
         color: string
         size: number
+        arrowStyle: ArrowStyle
+        lineStyle: StrokeLineStyle
+        strokeShadow: boolean
+        shapeFill: ShapeFillMode
+        rectCornerRadius: number
+        highlightMode: boolean
+        textBackground: TextBackgroundMode
+        numStampStyle: NumStampStyle
+        magnifierZoom: number
         privacyIntensity: number
         bubbleStyle: typeof bubbleStyle
         bubbleBackground: typeof bubbleBackground
@@ -438,53 +615,31 @@ function CaptureOverlay(): JSX.Element {
         customStampPresets: StampPreset[]
       }>
 
-      if (saved.paletteName && palettes[saved.paletteName]) {
-        setPaletteName(saved.paletteName)
-      }
-      if (saved.color) {
-        setColor(saved.color)
-      }
-      if (saved.size) {
-        setSize(saved.size)
-      }
-      if (saved.privacyIntensity) {
-        setPrivacyIntensity(saved.privacyIntensity)
-      }
-      if (saved.bubbleStyle) {
-        setBubbleStyle(saved.bubbleStyle)
-      }
-      if (saved.bubbleBackground) {
-        setBubbleBackground(saved.bubbleBackground)
-      }
-      if (saved.magnifierMode) {
-        setMagnifierMode(saved.magnifierMode)
-      }
-      if (typeof saved.magnifierCornerRadius === 'number') {
-        setMagnifierCornerRadius(saved.magnifierCornerRadius)
-      } else if (typeof saved.magnifierRounded === 'boolean') {
-        setMagnifierCornerRadius(saved.magnifierRounded ? 18 : 0)
-      }
-      if (typeof saved.showToolOutline === 'boolean') {
-        setShowToolOutline(saved.showToolOutline)
-      }
-      if (saved.magnifierWidth) {
-        setMagnifierWidth(saved.magnifierWidth)
-      }
-      if (saved.magnifierHeight) {
-        setMagnifierHeight(saved.magnifierHeight)
-      }
-      if (saved.stampLabel) {
-        setStampLabel(saved.stampLabel)
-      }
-      if (saved.stampTone) {
-        setStampTone(saved.stampTone)
-      }
-      if (saved.stampSize) {
-        setStampSize(saved.stampSize)
-      }
-      if (Array.isArray(saved.customStampPresets)) {
-        setCustomStampPresets(saved.customStampPresets)
-      }
+      if (saved.paletteName && palettes[saved.paletteName]) setPaletteName(saved.paletteName)
+      if (saved.color) setColor(saved.color)
+      if (saved.size) setSize(saved.size)
+      if (saved.arrowStyle) setArrowStyle(saved.arrowStyle)
+      if (saved.lineStyle) setLineStyle(saved.lineStyle)
+      if (typeof saved.strokeShadow === 'boolean') setStrokeShadow(saved.strokeShadow)
+      if (saved.shapeFill) setShapeFill(saved.shapeFill)
+      if (typeof saved.rectCornerRadius === 'number') setRectCornerRadius(saved.rectCornerRadius)
+      if (typeof saved.highlightMode === 'boolean') setHighlightMode(saved.highlightMode)
+      if (saved.textBackground) setTextBackground(saved.textBackground)
+      if (saved.numStampStyle) setNumStampStyle(saved.numStampStyle)
+      if (typeof saved.magnifierZoom === 'number') setMagnifierZoom(saved.magnifierZoom)
+      if (saved.privacyIntensity) setPrivacyIntensity(saved.privacyIntensity)
+      if (saved.bubbleStyle) setBubbleStyle(saved.bubbleStyle)
+      if (saved.bubbleBackground) setBubbleBackground(saved.bubbleBackground)
+      if (saved.magnifierMode) setMagnifierMode(saved.magnifierMode)
+      if (typeof saved.magnifierCornerRadius === 'number') setMagnifierCornerRadius(saved.magnifierCornerRadius)
+      else if (typeof saved.magnifierRounded === 'boolean') setMagnifierCornerRadius(saved.magnifierRounded ? 18 : 0)
+      if (typeof saved.showToolOutline === 'boolean') setShowToolOutline(saved.showToolOutline)
+      if (saved.magnifierWidth) setMagnifierWidth(saved.magnifierWidth)
+      if (saved.magnifierHeight) setMagnifierHeight(saved.magnifierHeight)
+      if (saved.stampLabel) setStampLabel(saved.stampLabel)
+      if (saved.stampTone) setStampTone(saved.stampTone)
+      if (saved.stampSize) setStampSize(saved.stampSize)
+      if (Array.isArray(saved.customStampPresets)) setCustomStampPresets(saved.customStampPresets)
     } catch {
       // Keep defaults if persisted editor settings are malformed.
     }
@@ -497,6 +652,15 @@ function CaptureOverlay(): JSX.Element {
         paletteName,
         color,
         size,
+        arrowStyle,
+        lineStyle,
+        strokeShadow,
+        shapeFill,
+        rectCornerRadius,
+        highlightMode,
+        textBackground,
+        numStampStyle,
+        magnifierZoom,
         privacyIntensity,
         bubbleStyle,
         bubbleBackground,
@@ -512,25 +676,34 @@ function CaptureOverlay(): JSX.Element {
       })
     )
   }, [
+    arrowStyle,
     bubbleBackground,
     bubbleStyle,
     color,
+    customStampPresets,
+    highlightMode,
+    lineStyle,
     magnifierCornerRadius,
     magnifierHeight,
     magnifierMode,
-    showToolOutline,
     magnifierWidth,
+    magnifierZoom,
+    numStampStyle,
     paletteName,
     privacyIntensity,
+    rectCornerRadius,
+    shapeFill,
+    showToolOutline,
     size,
     stampLabel,
     stampSize,
-    customStampPresets,
-    stampTone
+    stampTone,
+    strokeShadow,
+    textBackground
   ])
 
   useEffect(() => {
-    if (!payload || initialCaptureMode !== 'fullscreen') {
+    if (!payload || !fullscreenActive) {
       return
     }
 
@@ -547,14 +720,14 @@ function CaptureOverlay(): JSX.Element {
     const fullRect = { x: 0, y: 0, width: monitor?.width || window.innerWidth, height: monitor?.height || window.innerHeight }
     setSelectedRect(fullRect)
     setToolbarPosition(getToolbarPositionForRect(fullRect))
-    setTool('pen')
+    setTool('arrow')
     setOpenMenu(null)
     setStatus(t(language, 'fullscreenSelected'))
-  }, [payload, language, selectedRect])
+  }, [payload, language, selectedRect, fullscreenActive])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (settingsOpen) {
+      if (settingsOpen || ocrModalImage || ocrScanning) {
         return
       }
 
@@ -606,6 +779,12 @@ function CaptureOverlay(): JSX.Element {
         return
       }
 
+      if (eventMatchesShortcut(event, settings.ocrShortcut) && selectedRect && payload) {
+        event.preventDefault()
+        void extractTextFromSelection()
+        return
+      }
+
       if (eventMatchesShortcut(event, settings.undoShortcut)) {
         event.preventDefault()
         undo()
@@ -635,7 +814,7 @@ function CaptureOverlay(): JSX.Element {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [language, payload, pendingText, redoStack, selectedRect, settings, settingsOpen])
+  }, [language, ocrModalImage, ocrScanning, payload, pendingText, redoStack, selectedRect, settings, settingsOpen])
 
   function chooseTool(nextTool: EditorTool): void {
     setTool((currentTool) => {
@@ -750,7 +929,8 @@ function CaptureOverlay(): JSX.Element {
         color,
         size,
         at: point,
-        number: nextNumStamp
+        number: nextNumStamp,
+        numStampStyle
       }
     }
 
@@ -759,8 +939,10 @@ function CaptureOverlay(): JSX.Element {
         id: crypto.randomUUID(),
         tool,
         color,
-        size,
-        points: [point]
+        size: highlightMode ? Math.max(12, size * 3) : size,
+        points: [point],
+        highlightMode,
+        strokeShadow
       }
     }
 
@@ -779,6 +961,7 @@ function CaptureOverlay(): JSX.Element {
         },
         magnifierMode,
         magnifierCornerRadius: magnifierMode === 'rectangle' ? magnifierCornerRadius : 0,
+        magnifierZoom,
         showOutline: showToolOutline
       }
     }
@@ -792,6 +975,11 @@ function CaptureOverlay(): JSX.Element {
       size: tool === 'blur' || tool === 'pixelate' ? privacyIntensity : size,
       from: point,
       to: point,
+      arrowStyle: tool === 'arrow' ? arrowStyle : undefined,
+      lineStyle: tool === 'arrow' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || tool === 'star' ? lineStyle : undefined,
+      strokeShadow: tool === 'arrow' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || tool === 'star' ? strokeShadow : undefined,
+      shapeFill: tool === 'rect' || tool === 'ellipse' || tool === 'star' ? shapeFill : undefined,
+      cornerRadius: tool === 'rect' ? rectCornerRadius : undefined,
       showOutline: tool === 'blur' || tool === 'pixelate' ? showToolOutline : undefined,
       pixelsPerCm: tool === 'measure' ? pixelsPerCm : undefined
     }
@@ -1048,6 +1236,11 @@ function CaptureOverlay(): JSX.Element {
     repositionToolbar(rect, false)
     setTool('pen')
     setOpenMenu(null)
+    if (initialCaptureMode === 'ocr') {
+      setStatus(t(language, 'ocrRunning'))
+      void extractTextFromSelection(rect)
+      return
+    }
     setStatus(t(language, 'areaSelected'))
   }
 
@@ -1114,7 +1307,9 @@ function CaptureOverlay(): JSX.Element {
       at: pendingText.at,
       text: pendingText.value.trim(),
       bubbleStyle: pendingText.tool === 'bubble' ? bubbleStyle : undefined,
-      backgroundMode: pendingText.tool === 'bubble' ? bubbleBackground : undefined
+      backgroundMode: pendingText.tool === 'bubble' ? bubbleBackground : undefined,
+      textBackground: pendingText.tool === 'text' ? textBackground : undefined,
+      strokeShadow
     }
 
     setActions((currentActions) => [...currentActions, action])
@@ -1208,15 +1403,34 @@ function CaptureOverlay(): JSX.Element {
     scale: number
   ): void {
     const radius = Math.max(16 * scale, action.size * 4 * scale)
+    const style = action.numStampStyle ?? 'circle'
     context.save()
+    context.shadowColor = 'rgba(0,0,0,0.36)'
+    context.shadowBlur = 10 * scale
+    context.shadowOffsetY = 3 * scale
     context.beginPath()
-    context.arc(point.x, point.y, radius, 0, Math.PI * 2)
-    context.fillStyle = action.color
-    context.fill()
-    context.lineWidth = Math.max(3, 3 * scale)
-    context.strokeStyle = '#ffffff'
-    context.stroke()
-    context.fillStyle = '#ffffff'
+    if (style === 'rounded') {
+      context.roundRect(point.x - radius, point.y - radius, radius * 2, radius * 2, radius * 0.42)
+    } else {
+      context.arc(point.x, point.y, radius, 0, Math.PI * 2)
+    }
+    if (style === 'outline') {
+      context.fillStyle = 'rgba(16, 17, 26, 0.85)'
+      context.fill()
+      context.shadowColor = 'transparent'
+      context.lineWidth = Math.max(3, 3.2 * scale)
+      context.strokeStyle = action.color
+      context.stroke()
+      context.fillStyle = action.color
+    } else {
+      context.fillStyle = action.color
+      context.fill()
+      context.shadowColor = 'transparent'
+      context.lineWidth = Math.max(2.6, 3 * scale)
+      context.strokeStyle = '#ffffff'
+      context.stroke()
+      context.fillStyle = '#ffffff'
+    }
     context.font = `900 ${Math.max(16, action.size * 3) * scale}px Segoe UI`
     context.textAlign = 'center'
     context.textBaseline = 'middle'
@@ -1302,83 +1516,168 @@ function CaptureOverlay(): JSX.Element {
     action: CaptureAction,
     scaleX: number,
     scaleY: number,
-    sourceImage: HTMLImageElement
+    sourceImage: HTMLImageElement,
+    rectOverride?: CaptureRect
   ): void {
-    if (!selectedRect) {
+    const targetRect = rectOverride ?? selectedRect
+    if (!targetRect) {
       return
     }
 
     const toCanvas = (point: Point): Point => ({
-      x: (point.x - selectedRect.x) * scaleX,
-      y: (point.y - selectedRect.y) * scaleY
+      x: (point.x - targetRect.x) * scaleX,
+      y: (point.y - targetRect.y) * scaleY
     })
 
+    const scale = Math.max(scaleX, scaleY)
+    context.save()
     context.strokeStyle = action.color
     context.fillStyle = action.color
     context.lineCap = 'round'
     context.lineJoin = 'round'
-    context.lineWidth = action.size * Math.max(scaleX, scaleY)
+    context.lineWidth = action.size * scale
 
     if (action.tool === 'pen') {
       const [first, ...rest] = action.points.map(toCanvas)
       if (!first) {
+        context.restore()
         return
       }
-
+      if (action.highlightMode) {
+        context.globalAlpha = 0.36
+      } else if (action.strokeShadow) {
+        context.shadowColor = 'rgba(0,0,0,0.34)'
+        context.shadowBlur = 6 * scale
+        context.shadowOffsetY = 2 * scale
+      }
       context.beginPath()
       context.moveTo(first.x, first.y)
       rest.forEach((point) => context.lineTo(point.x, point.y))
       context.stroke()
+      context.restore()
       return
     }
 
-    const scale = Math.max(scaleX, scaleY)
-
     if (action.tool === 'text') {
       const point = toCanvas(action.at)
-      context.font = `700 ${action.size * scale}px Segoe UI`
-      context.fillText(action.text, point.x, point.y)
+      const fontSize = action.size * scale
+      context.font = `700 ${fontSize}px Segoe UI`
+      const textBg = action.textBackground ?? 'none'
+      if (textBg !== 'none') {
+        const metrics = context.measureText(action.text)
+        const padX = (textBg === 'pill' ? 14 : 12) * scale
+        const padY = (textBg === 'pill' ? 7 : 8) * scale
+        const boxW = metrics.width + padX * 2
+        const boxH = fontSize + padY * 2
+        const bx = point.x - padX
+        const by = point.y - fontSize - padY * 0.6
+        if (action.strokeShadow !== false) {
+          context.shadowColor = 'rgba(0,0,0,0.38)'
+          context.shadowBlur = 10 * scale
+          context.shadowOffsetY = 3 * scale
+        }
+        context.fillStyle = textBg === 'pill' ? action.color : 'rgba(18, 20, 32, 0.92)'
+        context.beginPath()
+        context.roundRect(bx, by, boxW, boxH, (textBg === 'pill' ? boxH / 2 : 10 * scale))
+        context.fill()
+        if (textBg === 'card') {
+          context.shadowColor = 'transparent'
+          context.strokeStyle = action.color
+          context.lineWidth = Math.max(2, 2.2 * scale)
+          context.stroke()
+        }
+        context.shadowColor = 'transparent'
+        context.fillStyle = '#ffffff'
+        context.fillText(action.text, point.x, point.y)
+      } else {
+        if (action.strokeShadow !== false) {
+          context.shadowColor = 'rgba(0,0,0,0.55)'
+          context.shadowBlur = 8 * scale
+          context.shadowOffsetY = 2 * scale
+        }
+        context.fillText(action.text, point.x, point.y)
+      }
+      context.restore()
       return
     }
 
     if (action.tool === 'bubble') {
       drawBubble(context, action, toCanvas(action.at), scale)
+      context.restore()
       return
     }
 
     if (action.tool === 'stamp') {
       drawStamp(context, action, toCanvas(action.at), scale)
+      context.restore()
       return
     }
 
     if (action.tool === 'numStamp') {
       drawNumStamp(context, action, toCanvas(action.at), scale)
+      context.restore()
       return
     }
 
-    if (!('from' in action)) return
+    if (!('from' in action)) {
+      context.restore()
+      return
+    }
     const from = toCanvas(action.from)
     const to = toCanvas(action.to)
 
     if (action.tool === 'measure') {
       drawMeasurement(context, from, to, measureLabel(action.from, action.to, action.pixelsPerCm), action.color, action.size * scale, scale)
+      context.restore()
       return
     }
 
     if (action.tool === 'blur' || action.tool === 'pixelate') {
       applyPrivacyEffect(context, getCanvasRect(from, to), action.tool, action.size)
       if (action.showOutline !== false) {
-        context.save()
         context.strokeStyle = action.color
         context.setLineDash([8 * scale, 6 * scale])
         context.strokeRect(Math.min(from.x, to.x), Math.min(from.y, to.y), Math.abs(to.x - from.x), Math.abs(to.y - from.y))
-        context.restore()
       }
+      context.restore()
       return
     }
 
+    if (action.tool === 'arrow') {
+      drawStyledArrowOnCanvas(context, from, to, {
+        color: action.color,
+        size: action.size,
+        scale,
+        style: action.arrowStyle ?? 'snagit',
+        lineStyle: action.lineStyle,
+        shadow: action.strokeShadow !== false
+      })
+      context.restore()
+      return
+    }
+
+    if (action.strokeShadow !== false && (action.tool === 'rect' || action.tool === 'ellipse' || action.tool === 'star' || action.tool === 'line')) {
+      context.shadowColor = 'rgba(0,0,0,0.38)'
+      context.shadowBlur = 9 * scale
+      context.shadowOffsetY = 3 * scale
+    }
+    const dash = dashArrayForLineStyle(action.lineStyle, action.size * scale)
+    if (dash.length) context.setLineDash(dash)
+
     if (action.tool === 'rect') {
-      context.strokeRect(from.x, from.y, to.x - from.x, to.y - from.y)
+      const rect = getCanvasRect(from, to)
+      const rad = Math.min((action.cornerRadius ?? 6) * scale, rect.width / 2, rect.height / 2)
+      context.beginPath()
+      context.roundRect(rect.x, rect.y, rect.width, rect.height, rad)
+      if (action.shapeFill === 'tinted') {
+        context.fillStyle = hexWithAlpha(action.color, 0.2)
+        context.fill()
+      } else if (action.shapeFill === 'solid') {
+        context.fillStyle = action.color
+        context.fill()
+      }
+      context.stroke()
+      context.restore()
       return
     }
 
@@ -1389,6 +1688,7 @@ function CaptureOverlay(): JSX.Element {
       const [firstPoint, ...points] = getStarPoints(centerX, centerY, radius)
 
       if (!firstPoint) {
+        context.restore()
         return
       }
 
@@ -1396,7 +1696,15 @@ function CaptureOverlay(): JSX.Element {
       context.moveTo(firstPoint.x, firstPoint.y)
       points.forEach((point) => context.lineTo(point.x, point.y))
       context.closePath()
+      if (action.shapeFill === 'tinted') {
+        context.fillStyle = hexWithAlpha(action.color, 0.22)
+        context.fill()
+      } else if (action.shapeFill === 'solid') {
+        context.fillStyle = action.color
+        context.fill()
+      }
       context.stroke()
+      context.restore()
       return
     }
 
@@ -1404,31 +1712,29 @@ function CaptureOverlay(): JSX.Element {
       const rect = getCanvasRect(from, to)
       const centerX = rect.x + rect.width / 2
       const centerY = rect.y + rect.height / 2
-      const zoom = 2.15
+      const zoom = action.magnifierZoom ?? 2.15
       const sourceRatioX = sourceImage.naturalWidth / ((payload?.virtualDesktop.width || window.innerWidth) * scaleX)
       const sourceRatioY = sourceImage.naturalHeight / ((payload?.virtualDesktop.height || window.innerHeight) * scaleY)
-      const sourceCenterX = (selectedRect.x * scaleX + centerX) * sourceRatioX
-      const sourceCenterY = (selectedRect.y * scaleY + centerY) * sourceRatioY
+      const sourceCenterX = (targetRect.x * scaleX + centerX) * sourceRatioX
+      const sourceCenterY = (targetRect.y * scaleY + centerY) * sourceRatioY
       const screenWidth = Math.abs(to.x - from.x)
       const screenHeight = Math.abs(to.y - from.y)
       const radius = getMagnifierCornerRadius(action, screenWidth, screenHeight) * scale
 
       context.save()
       context.beginPath()
-
       if (action.magnifierMode === 'rectangle') {
         context.roundRect(rect.x, rect.y, rect.width, rect.height, radius)
       } else {
         context.ellipse(centerX, centerY, rect.width / 2, rect.height / 2, 0, 0, Math.PI * 2)
       }
-
       context.clip()
       context.drawImage(
         sourceImage,
-        sourceCenterX - rect.width * sourceRatioX / zoom / 2,
-        sourceCenterY - rect.height * sourceRatioY / zoom / 2,
-        rect.width * sourceRatioX / zoom,
-        rect.height * sourceRatioY / zoom,
+        sourceCenterX - (rect.width * sourceRatioX) / zoom / 2,
+        sourceCenterY - (rect.height * sourceRatioY) / zoom / 2,
+        (rect.width * sourceRatioX) / zoom,
+        (rect.height * sourceRatioY) / zoom,
         rect.x,
         rect.y,
         rect.width,
@@ -1445,6 +1751,7 @@ function CaptureOverlay(): JSX.Element {
         }
         context.stroke()
       }
+      context.restore()
       return
     }
 
@@ -1456,7 +1763,15 @@ function CaptureOverlay(): JSX.Element {
 
       context.beginPath()
       context.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, Math.PI * 2)
+      if (action.shapeFill === 'tinted') {
+        context.fillStyle = hexWithAlpha(action.color, 0.2)
+        context.fill()
+      } else if (action.shapeFill === 'solid') {
+        context.fillStyle = action.color
+        context.fill()
+      }
       context.stroke()
+      context.restore()
       return
     }
 
@@ -1464,27 +1779,12 @@ function CaptureOverlay(): JSX.Element {
     context.moveTo(from.x, from.y)
     context.lineTo(to.x, to.y)
     context.stroke()
-
-    if (action.tool === 'arrow') {
-      const angle = Math.atan2(to.y - from.y, to.x - from.x)
-      const headLength = Math.max(18 * scale, action.size * 4 * scale)
-      const headAngle = Math.PI / 7
-      context.save()
-      context.fillStyle = action.color
-      context.beginPath()
-      context.moveTo(to.x, to.y)
-      context.lineTo(to.x - headLength * Math.cos(angle - headAngle), to.y - headLength * Math.sin(angle - headAngle))
-      context.lineTo(to.x - headLength * 0.52 * Math.cos(angle), to.y - headLength * 0.52 * Math.sin(angle))
-      context.lineTo(to.x - headLength * Math.cos(angle + headAngle), to.y - headLength * Math.sin(angle + headAngle))
-      context.closePath()
-      context.fill()
-      context.stroke()
-      context.restore()
-    }
+    context.restore()
   }
 
-  async function composeExport(): Promise<CaptureExportPayload | null> {
-    if (!payload || !selectedRect || !captureBackdrop) {
+  async function composeExport(overrideRect?: CaptureRect, includeActions = true): Promise<CaptureExportPayload | null> {
+    const rect = overrideRect ?? selectedRect
+    if (!payload || !rect || !captureBackdrop) {
       return null
     }
 
@@ -1492,12 +1792,12 @@ function CaptureOverlay(): JSX.Element {
     image.src = captureBackdrop
     await image.decode()
 
-    const monitor = payload.segments.find((segment) => selectedRect.x >= segment.x && selectedRect.y >= segment.y && selectedRect.x + selectedRect.width <= segment.x + segment.width && selectedRect.y + selectedRect.height <= segment.y + segment.height)
+    const monitor = payload.segments.find((segment) => rect.x >= segment.x && rect.y >= segment.y && rect.x + rect.width <= segment.x + segment.width && rect.y + rect.height <= segment.y + segment.height)
     const sourceScaleX = monitor ? (monitor.pixelWidth || monitor.width) / monitor.width : image.naturalWidth / payload.virtualDesktop.width
     const sourceScaleY = monitor ? (monitor.pixelHeight || monitor.height) / monitor.height : image.naturalHeight / payload.virtualDesktop.height
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(selectedRect.width * sourceScaleX))
-    canvas.height = Math.max(1, Math.round(selectedRect.height * sourceScaleY))
+    canvas.width = Math.max(1, Math.round(rect.width * sourceScaleX))
+    canvas.height = Math.max(1, Math.round(rect.height * sourceScaleY))
 
     const context = canvas.getContext('2d')
     if (!context) {
@@ -1506,24 +1806,58 @@ function CaptureOverlay(): JSX.Element {
 
     if (payload.segments.length) {
       for (const segment of payload.segments) {
-        if (segment.x >= selectedRect.x + selectedRect.width || segment.y >= selectedRect.y + selectedRect.height || segment.x + segment.width <= selectedRect.x || segment.y + segment.height <= selectedRect.y) continue
+        if (segment.x >= rect.x + rect.width || segment.y >= rect.y + rect.height || segment.x + segment.width <= rect.x || segment.y + segment.height <= rect.y) continue
         const original = new Image()
         original.src = segment.dataUrl
         await original.decode()
-        context.drawImage(original, (segment.x - selectedRect.x) * sourceScaleX, (segment.y - selectedRect.y) * sourceScaleY, segment.width * sourceScaleX, segment.height * sourceScaleY)
+        context.drawImage(original, (segment.x - rect.x) * sourceScaleX, (segment.y - rect.y) * sourceScaleY, segment.width * sourceScaleX, segment.height * sourceScaleY)
       }
     } else {
-      context.drawImage(image, selectedRect.x * sourceScaleX, selectedRect.y * sourceScaleY, selectedRect.width * sourceScaleX, selectedRect.height * sourceScaleY, 0, 0, canvas.width, canvas.height)
+      context.drawImage(image, rect.x * sourceScaleX, rect.y * sourceScaleY, rect.width * sourceScaleX, rect.height * sourceScaleY, 0, 0, canvas.width, canvas.height)
     }
 
-    actions.forEach((action) => drawAction(context, action, sourceScaleX, sourceScaleY, image))
+    if (includeActions) {
+      actions.forEach((action) => drawAction(context, action, sourceScaleX, sourceScaleY, image, rect))
+    }
 
     return {
       dataUrl: captureBackdrop,
-      rect: selectedRect,
+      rect,
       actions,
       exportedDataUrl: canvas.toDataURL('image/png'),
       display: payload.display
+    }
+  }
+
+  async function extractTextFromSelection(overrideRect?: CaptureRect): Promise<void> {
+    if (ocrScanning) return
+    const exportPayload = await composeExport(overrideRect, false)
+    if (!exportPayload?.exportedDataUrl) return
+
+    setOpenMenu(null)
+    setOcrScanning(true)
+    setStatus(t(language, 'ocrRunning'))
+
+    try {
+      const scanDelay = new Promise((resolve) => setTimeout(resolve, 520))
+      const prepared = await preprocessImageForOcr(exportPayload.exportedDataUrl)
+      const [ocr] = await Promise.all([
+        window.gcpshot.recognizeOcr({ imageDataUrl: prepared, uiLanguage: language }),
+        scanDelay
+      ])
+      const cleaned = cleanOcrText(ocr.text || '')
+      if (ocr.ok && cleaned) {
+        await window.gcpshot.copyOcrText(cleaned, false).catch(() => {})
+        setStatus('Texto extraído e copiado automaticamente para a área de transferência!')
+      } else {
+        setStatus(ocr.error || t(language, 'ocrEmpty'))
+      }
+      setOcrInitialResult(ocr)
+      setOcrModalImage(exportPayload.exportedDataUrl)
+    } catch {
+      setStatus(t(language, 'ocrFailed'))
+    } finally {
+      setOcrScanning(false)
     }
   }
 
@@ -1582,6 +1916,7 @@ function CaptureOverlay(): JSX.Element {
       },
       magnifierMode,
       magnifierCornerRadius: magnifierMode === 'rectangle' ? magnifierCornerRadius : 0,
+      magnifierZoom,
       showOutline: showToolOutline
     }
   }, [
@@ -1591,6 +1926,7 @@ function CaptureOverlay(): JSX.Element {
     magnifierHover,
     magnifierMode,
     magnifierWidth,
+    magnifierZoom,
     selectedRect,
     showToolOutline,
     size,
@@ -1603,10 +1939,11 @@ function CaptureOverlay(): JSX.Element {
       ? cursorForResizeHandle(selectionHoverHandle)
       : undefined
   const scrimRect = selectedRect ?? activeRect
+  const isFullscreenSelected = fullscreenActive && selectedRect !== null
 
   return (
     <main
-      className="capture-overlay"
+      className={isFullscreenSelected ? 'capture-overlay fullscreen-captured' : 'capture-overlay'}
       style={overlayCursor ? { cursor: overlayCursor } : undefined}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
@@ -1639,34 +1976,45 @@ function CaptureOverlay(): JSX.Element {
           {captureBackdrop && <img className="screen-backdrop" src={captureBackdrop} alt="" draggable={false} />}
         </>
       )}
-      {scrimRect ? (
-        <div className="capture-scrim-cutout" aria-hidden>
-          <span style={{ left: 0, top: 0, width: '100vw', height: scrimRect.y }} />
-          <span style={{ left: 0, top: scrimRect.y, width: scrimRect.x, height: scrimRect.height }} />
-          <span
-            style={{
-              left: scrimRect.x + scrimRect.width,
-              top: scrimRect.y,
-              width: `calc(100vw - ${scrimRect.x + scrimRect.width}px)`,
-              height: scrimRect.height
-            }}
-          />
-          <span
-            style={{
-              left: 0,
-              top: scrimRect.y + scrimRect.height,
-              width: '100vw',
-              height: `calc(100vh - ${scrimRect.y + scrimRect.height}px)`
-            }}
-          />
+
+      {!isFullscreenSelected && (
+        scrimRect ? (
+          <div className="capture-scrim-cutout" aria-hidden>
+            <span style={{ left: 0, top: 0, width: '100vw', height: scrimRect.y }} />
+            <span style={{ left: 0, top: scrimRect.y, width: scrimRect.x, height: scrimRect.height }} />
+            <span
+              style={{
+                left: scrimRect.x + scrimRect.width,
+                top: scrimRect.y,
+                width: `calc(100vw - ${scrimRect.x + scrimRect.width}px)`,
+                height: scrimRect.height
+              }}
+            />
+            <span
+              style={{
+                left: 0,
+                top: scrimRect.y + scrimRect.height,
+                width: '100vw',
+                height: `calc(100vh - ${scrimRect.y + scrimRect.height}px)`
+              }}
+            />
+          </div>
+        ) : (
+          <div className="capture-scrim" />
+        )
+      )}
+
+      {!scrimRect && initialCaptureMode === 'ocr' && (
+        <div className="capture-help capture-help-ocr" aria-live="polite">
+          <ScanText size={16} />
+          <strong>Modo OCR automático</strong>
+          <span>Arraste sobre qualquer texto para escanear e copiar instantaneamente</span>
         </div>
-      ) : (
-        <div className="capture-scrim" />
       )}
 
       {scrimRect && (
         <div
-          className="selection-box"
+          className={isFullscreenSelected ? 'selection-box selection-box-fullscreen' : 'selection-box'}
           style={{
             left: scrimRect.x,
             top: scrimRect.y,
@@ -1676,7 +2024,80 @@ function CaptureOverlay(): JSX.Element {
         />
       )}
 
-      {selectedRect && tool === 'select' && (
+      {scrimRect && !isFullscreenSelected && !selectedRect && (
+        <span
+          className="selection-size-label"
+          style={{
+            left: Math.max(8, scrimRect.x + 8),
+            top: Math.max(8, scrimRect.y - 30)
+          }}
+        >
+          {Math.round(scrimRect.width)} × {Math.round(scrimRect.height)} px
+        </span>
+      )}
+
+      {isFullscreenSelected && selectedRect && (
+        <div
+          className="fullscreen-capture-bar"
+          onMouseDown={(event) => event.stopPropagation()}
+          onMouseUp={(event) => event.stopPropagation()}
+        >
+          <Monitor size={15} />
+          <strong>Tela inteira</strong>
+          <span>{Math.round(selectedRect.width)} × {Math.round(selectedRect.height)} px</span>
+          <button
+            type="button"
+            onClick={() => {
+              setFullscreenActive(false)
+              setSelectedRect(null)
+              setActions([])
+              setRedoStack([])
+              setTool('select')
+              setStatus(t(language, 'dragSelect'))
+            }}
+          >
+            <Crop size={13} /> Recortar região
+          </button>
+          {payload && payload.segments.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRect(null)
+                setActions([])
+                setRedoStack([])
+                setStatus('Escolha qual monitor capturar.')
+              }}
+            >
+              Trocar monitor
+            </button>
+          )}
+        </div>
+      )}
+
+      {selectedRect && ocrScanning && (
+        <div
+          className="ocr-scan-overlay"
+          style={{
+            left: selectedRect.x,
+            top: selectedRect.y,
+            width: selectedRect.width,
+            height: selectedRect.height
+          }}
+          aria-live="polite"
+        >
+          <span className="ocr-scan-beam" />
+          <i className="ocr-corner tl" />
+          <i className="ocr-corner tr" />
+          <i className="ocr-corner bl" />
+          <i className="ocr-corner br" />
+          <div className="ocr-scan-badge">
+            <Sparkles size={15} className="ocr-pulse" />
+            <span>Escaneando texto (OCR)…</span>
+          </div>
+        </div>
+      )}
+
+      {selectedRect && !isFullscreenSelected && tool === 'select' && (
         <div className="selection-adjust-layer" aria-hidden>
           {getSelectionHandlePositions(selectedRect).map((item) => (
             <span
@@ -1694,10 +2115,10 @@ function CaptureOverlay(): JSX.Element {
             className="selection-size-label"
             style={{
               left: selectedRect.x + 8,
-              top: Math.max(8, selectedRect.y - 28)
+              top: Math.max(8, selectedRect.y - 30)
             }}
           >
-            {Math.round(selectedRect.width)} × {Math.round(selectedRect.height)}
+            {Math.round(selectedRect.width)} × {Math.round(selectedRect.height)} px
           </span>
         </div>
       )}
@@ -1705,6 +2126,9 @@ function CaptureOverlay(): JSX.Element {
       {selectedRect && (
         <svg className="annotation-layer">
           <defs>
+            <filter id="snagit-shadow" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#000000" floodOpacity="0.44" />
+            </filter>
             <pattern id="pixel-pattern" width="12" height="12" patternUnits="userSpaceOnUse">
               <rect width="6" height="6" fill="rgba(255,255,255,0.28)" />
               <rect x="6" y="6" width="6" height="6" fill="rgba(255,255,255,0.18)" />
@@ -1720,18 +2144,45 @@ function CaptureOverlay(): JSX.Element {
                   points={action.points.map((point) => `${point.x},${point.y}`).join(' ')}
                   fill="none"
                   stroke={action.color}
+                  strokeOpacity={action.highlightMode ? 0.36 : 1}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   strokeWidth={action.size}
+                  filter={!action.highlightMode && action.strokeShadow ? 'url(#snagit-shadow)' : undefined}
                 />
               )
             }
 
             if (action.tool === 'text') {
+              const textBg = action.textBackground ?? 'none'
+              const approxW = Math.max(64, action.text.length * action.size * 0.58)
+              const padX = textBg === 'pill' ? 14 : 12
+              const padY = textBg === 'pill' ? 7 : 8
+              const boxH = action.size + padY * 2
               return (
-                <text key={action.id} x={action.at.x} y={action.at.y} fill={action.color} fontSize={action.size} fontWeight="800">
-                  {action.text}
-                </text>
+                <g key={action.id} filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}>
+                  {textBg !== 'none' && (
+                    <rect
+                      x={action.at.x - padX}
+                      y={action.at.y - action.size - padY * 0.6}
+                      width={approxW + padX * 2}
+                      height={boxH}
+                      rx={textBg === 'pill' ? boxH / 2 : 10}
+                      fill={textBg === 'pill' ? action.color : 'rgba(18, 20, 32, 0.92)'}
+                      stroke={textBg === 'card' ? action.color : 'none'}
+                      strokeWidth={textBg === 'card' ? 2 : 0}
+                    />
+                  )}
+                  <text
+                    x={action.at.x}
+                    y={action.at.y}
+                    fill={textBg !== 'none' ? '#ffffff' : action.color}
+                    fontSize={action.size}
+                    fontWeight="800"
+                  >
+                    {action.text}
+                  </text>
+                </g>
               )
             }
 
@@ -1746,7 +2197,7 @@ function CaptureOverlay(): JSX.Element {
                   : 'rgba(255,255,255,0.96)'
 
               return (
-                <g key={action.id}>
+                <g key={action.id} filter="url(#snagit-shadow)">
                   <rect
                     x={x}
                     y={y}
@@ -1800,16 +2251,38 @@ function CaptureOverlay(): JSX.Element {
 
             if (action.tool === 'numStamp') {
               const radius = Math.max(16, action.size * 4)
+              const style = action.numStampStyle ?? 'circle'
               return (
-                <g key={action.id}>
-                  <circle cx={action.at.x} cy={action.at.y} r={radius} fill={action.color} stroke="#fff" strokeWidth="3" />
+                <g key={action.id} filter="url(#snagit-shadow)">
+                  {style === 'rounded' ? (
+                    <rect
+                      x={action.at.x - radius}
+                      y={action.at.y - radius}
+                      width={radius * 2}
+                      height={radius * 2}
+                      rx={radius * 0.42}
+                      fill={action.color}
+                      stroke="#fff"
+                      strokeWidth="3"
+                    />
+                  ) : (
+                    <circle
+                      cx={action.at.x}
+                      cy={action.at.y}
+                      r={radius}
+                      fill={style === 'outline' ? 'rgba(16,17,26,0.85)' : action.color}
+                      stroke={style === 'outline' ? action.color : '#fff'}
+                      strokeWidth="3"
+                    />
+                  )}
                   <text
                     x={action.at.x}
                     y={action.at.y + 1}
-                    fill="#fff"
+                    fill={style === 'outline' ? action.color : '#fff'}
                     fontSize={Math.max(16, action.size * 3)}
                     fontWeight="900"
                     textAnchor="middle"
+                    dominantBaseline="central"
                   >
                     {action.number}
                   </text>
@@ -1833,19 +2306,18 @@ function CaptureOverlay(): JSX.Element {
 
               return (
                 <g key={action.id}>
-                  <rect
-                    x={x}
-                    y={y}
-                    width={width}
-                    height={height}
-                    fill="none"
-                    {...outlineProps}
-                  />
+                  <rect x={x} y={y} width={width} height={height} fill="none" {...outlineProps} />
                 </g>
               )
             }
 
             if (action.tool === 'rect') {
+              const fillColor =
+                action.shapeFill === 'solid'
+                  ? action.color
+                  : action.shapeFill === 'tinted'
+                    ? hexWithAlpha(action.color, 0.2)
+                    : 'none'
               return (
                 <rect
                   key={action.id}
@@ -1853,10 +2325,12 @@ function CaptureOverlay(): JSX.Element {
                   y={Math.min(action.from.y, action.to.y)}
                   width={Math.abs(action.to.x - action.from.x)}
                   height={Math.abs(action.to.y - action.from.y)}
-                  fill="none"
+                  fill={fillColor}
                   stroke={action.color}
+                  strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                   strokeWidth={action.size}
-                  rx="3"
+                  rx={action.cornerRadius ?? 6}
+                  filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
                 />
               )
             }
@@ -1869,15 +2343,23 @@ function CaptureOverlay(): JSX.Element {
               const centerX = x + width / 2
               const centerY = y + height / 2
               const radius = Math.max(10, Math.min(width, height) / 2)
+              const fillColor =
+                action.shapeFill === 'solid'
+                  ? action.color
+                  : action.shapeFill === 'tinted'
+                    ? hexWithAlpha(action.color, 0.22)
+                    : 'none'
 
               return (
                 <polygon
                   key={action.id}
                   points={getStarPoints(centerX, centerY, radius).map((point) => `${point.x},${point.y}`).join(' ')}
-                  fill="none"
+                  fill={fillColor}
                   stroke={action.color}
+                  strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                   strokeLinejoin="round"
                   strokeWidth={action.size}
+                  filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
                 />
               )
             }
@@ -1897,7 +2379,7 @@ function CaptureOverlay(): JSX.Element {
                 return null
               }
 
-              const zoom = 2.15
+              const zoom = action.magnifierZoom ?? 2.15
               const isRectangle = action.magnifierMode === 'rectangle'
               const outlineProps =
                 action.showOutline === false
@@ -1950,6 +2432,12 @@ function CaptureOverlay(): JSX.Element {
               const height = Math.abs(action.to.y - action.from.y)
               const centerX = x + width / 2
               const centerY = y + height / 2
+              const fillColor =
+                action.shapeFill === 'solid'
+                  ? action.color
+                  : action.shapeFill === 'tinted'
+                    ? hexWithAlpha(action.color, 0.2)
+                    : 'none'
 
               return (
                 <ellipse
@@ -1958,54 +2446,104 @@ function CaptureOverlay(): JSX.Element {
                   cy={centerY}
                   rx={Math.max(10, width / 2)}
                   ry={Math.max(10, height / 2)}
-                  fill="none"
+                  fill={fillColor}
                   stroke={action.color}
+                  strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                   strokeWidth={action.size}
+                  filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
                 />
               )
             }
 
             if (!('from' in action)) return null
-            if (action.tool === 'measure') return <MeasurementLine key={action.id} from={action.from} to={action.to} pixelsPerCm={action.pixelsPerCm} color={action.color} size={action.size} />
-            return (
-              <g key={action.id}>
-                <line
-                  x1={action.from.x}
-                  y1={action.from.y}
-                  x2={action.to.x}
-                  y2={action.to.y}
-                  stroke={action.color}
-                  strokeLinecap="round"
-                  strokeWidth={action.size}
-                />
-                {action.tool === 'arrow' &&
-                  (() => {
-                    const angle = Math.atan2(action.to.y - action.from.y, action.to.x - action.from.x)
-                    const headLength = Math.max(18, action.size * 4)
-                    const headAngle = Math.PI / 7
-                    const neck = {
-                      x: action.to.x - headLength * 0.52 * Math.cos(angle),
-                      y: action.to.y - headLength * 0.52 * Math.sin(angle)
-                    }
-                    const left = {
-                      x: action.to.x - headLength * Math.cos(angle - headAngle),
-                      y: action.to.y - headLength * Math.sin(angle - headAngle)
-                    }
-                    const right = {
-                      x: action.to.x - headLength * Math.cos(angle + headAngle),
-                      y: action.to.y - headLength * Math.sin(angle + headAngle)
-                    }
+            if (action.tool === 'measure') {
+              return <MeasurementLine key={action.id} from={action.from} to={action.to} pixelsPerCm={action.pixelsPerCm} color={action.color} size={action.size} />
+            }
 
-                    return (
-                      <polygon
-                        points={`${action.to.x},${action.to.y} ${left.x},${left.y} ${neck.x},${neck.y} ${right.x},${right.y}`}
-                        fill={action.color}
-                        stroke={action.color}
-                        strokeLinejoin="round"
-                      />
-                    )
-                  })()}
-              </g>
+            if (action.tool === 'arrow') {
+              const style = action.arrowStyle ?? 'snagit'
+              const shadowFilter = action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined
+
+              if (style === 'snagit' || style === 'wide') {
+                const pts = style === 'snagit'
+                  ? buildSnagitArrowPolygon(action.from, action.to, action.size, 1)
+                  : buildWideArrowPolygon(action.from, action.to, action.size, 1)
+                if (!pts.length) return null
+                return (
+                  <polygon
+                    key={action.id}
+                    points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
+                    fill={action.color}
+                    stroke={action.strokeShadow !== false ? 'rgba(255,255,255,0.92)' : 'none'}
+                    strokeWidth={Math.max(1.6, Math.min(3, action.size * 0.28))}
+                    strokeLinejoin="round"
+                    filter={shadowFilter}
+                  />
+                )
+              }
+
+              const angle = Math.atan2(action.to.y - action.from.y, action.to.x - action.from.x)
+              const headLen = Math.max(18, action.size * 4.2)
+              const shaftEndX = style === 'open' ? action.to.x : action.to.x - Math.cos(angle) * (headLen * 0.65)
+              const shaftEndY = style === 'open' ? action.to.y : action.to.y - Math.sin(angle) * (headLen * 0.65)
+              const shaftStartX = style === 'double' ? action.from.x + Math.cos(angle) * (headLen * 0.65) : action.from.x
+              const shaftStartY = style === 'double' ? action.from.y + Math.sin(angle) * (headLen * 0.65) : action.from.y
+
+              const headPoints = (tip: Point, ang: number, stealth: boolean) => {
+                const spread = stealth ? Math.PI / 8 : Math.PI / 6.2
+                const notch = stealth ? 0.62 : 0.78
+                const l = { x: tip.x - headLen * Math.cos(ang - spread), y: tip.y - headLen * Math.sin(ang - spread) }
+                const n = { x: tip.x - headLen * notch * Math.cos(ang), y: tip.y - headLen * notch * Math.sin(ang) }
+                const r = { x: tip.x - headLen * Math.cos(ang + spread), y: tip.y - headLen * Math.sin(ang + spread) }
+                return `${tip.x},${tip.y} ${l.x},${l.y} ${n.x},${n.y} ${r.x},${r.y}`
+              }
+
+              return (
+                <g key={action.id} filter={shadowFilter}>
+                  <line
+                    x1={shaftStartX}
+                    y1={shaftStartY}
+                    x2={shaftEndX}
+                    y2={shaftEndY}
+                    stroke={action.color}
+                    strokeLinecap="round"
+                    strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
+                    strokeWidth={action.size}
+                  />
+                  {style === 'open' ? (
+                    <polyline
+                      points={`${action.to.x - headLen * Math.cos(angle - Math.PI / 5.5)},${action.to.y - headLen * Math.sin(angle - Math.PI / 5.5)} ${action.to.x},${action.to.y} ${action.to.x - headLen * Math.cos(angle + Math.PI / 5.5)},${action.to.y - headLen * Math.sin(angle + Math.PI / 5.5)}`}
+                      fill="none"
+                      stroke={action.color}
+                      strokeWidth={action.size}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ) : (
+                    <>
+                      <polygon points={headPoints(action.to, angle, style === 'stealth')} fill={action.color} />
+                      {style === 'double' && (
+                        <polygon points={headPoints(action.from, angle + Math.PI, false)} fill={action.color} />
+                      )}
+                    </>
+                  )}
+                </g>
+              )
+            }
+
+            return (
+              <line
+                key={action.id}
+                x1={action.from.x}
+                y1={action.from.y}
+                x2={action.to.x}
+                y2={action.to.y}
+                stroke={action.color}
+                strokeLinecap="round"
+                strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
+                strokeWidth={action.size}
+                filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
+              />
             )
           })}
         </svg>
@@ -2086,7 +2624,7 @@ function CaptureOverlay(): JSX.Element {
                 setToolbarDrag({ origin, start: { x: event.clientX, y: event.clientY } })
               }}
             >
-              ⋮⋮
+              <GripVertical size={15} />
             </button>
             {toolOptions.map((item) => (
               <button
@@ -2120,7 +2658,7 @@ function CaptureOverlay(): JSX.Element {
                       className={tool === shape ? 'active icon-tool' : 'icon-tool'}
                       onClick={() => {
                         chooseTool(shape)
-                        setOpenMenu(null)
+                        setOpenMenu('tool-options')
                       }}
                       title={toolTooltip(language, shape, settings)}
                     >
@@ -2151,27 +2689,27 @@ function CaptureOverlay(): JSX.Element {
                 <span className="current-color" style={{ background: color }} />
               </button>
               {openMenu === 'colors' && (
-                <div className="toolbar-popover toolbar-popover-up">
-                  <select
-                    className="palette-select"
-                    value={paletteName}
-                    onChange={(event) => {
-                      const nextPalette = event.currentTarget.value as keyof typeof palettes
-                      setPaletteName(nextPalette)
-                      setColor(palettes[nextPalette][0])
-                    }}
-                  >
-                    {Object.keys(palettes).map((palette) => (
-                      <option key={palette} value={palette}>
+                <div className="toolbar-popover color-studio-popover toolbar-popover-up">
+                  <div className="color-palette-tabs">
+                    {(Object.keys(palettes) as Array<keyof typeof palettes>).map((palette) => (
+                      <button
+                        key={palette}
+                        type="button"
+                        className={paletteName === palette ? 'active' : ''}
+                        onClick={() => {
+                          setPaletteName(palette)
+                          setColor(palettes[palette][0]!)
+                        }}
+                      >
                         {palette}
-                      </option>
+                      </button>
                     ))}
-                  </select>
+                  </div>
                   <div className="color-dock">
                     {palettes[paletteName].map((item) => (
                       <button
                         key={item}
-                        className={color === item ? 'active color-dot' : 'color-dot'}
+                        className={color.toLowerCase() === item.toLowerCase() ? 'active color-dot' : 'color-dot'}
                         style={{ background: item }}
                         onClick={() => setColor(item)}
                         aria-label={`Cor ${item}`}
@@ -2181,54 +2719,94 @@ function CaptureOverlay(): JSX.Element {
                       <input type="color" value={color} onChange={(event) => setColor(event.currentTarget.value)} />
                     </label>
                   </div>
+                  {userPalettes.length > 0 && (
+                    <div className="color-user-palettes">
+                      <span>Minhas Paletas</span>
+                      {userPalettes.slice(0, 2).map((pal) => (
+                        <div key={pal.id} className="color-user-row">
+                          <small>{pal.name}</small>
+                          <div>
+                            {pal.colors.slice(0, 6).map((c) => (
+                              <button
+                                key={`${pal.id}-${c}`}
+                                type="button"
+                                className={color.toLowerCase() === c.toLowerCase() ? 'active color-dot small' : 'color-dot small'}
+                                style={{ background: c }}
+                                onClick={() => setColor(c)}
+                                title={c}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="color-hex-foot">
+                    <span>Cor ativa</span>
+                    <code>{color.toUpperCase()}</code>
+                  </div>
                 </div>
               )}
             </div>
 
             {(tool !== 'blur' && tool !== 'pixelate') && (
-            <div className="toolbar-menu">
-              <button
-                type="button"
-                className={openMenu === 'size' ? 'toolbar-menu-button active' : 'toolbar-menu-button'}
-                title={t(language, 'toolThickness')}
-                onClick={() => toggleMenu('size')}
-              >
-                {size}px
-              </button>
-              {openMenu === 'size' && (
-                <div className="toolbar-popover slim toolbar-popover-up">
-                  <span className="range-label">{t(language, 'toolThickness')}</span>
-                  <input
-                    className="size-slider"
-                    type="range"
-                    min="2"
-                    max="18"
-                    value={size}
-                    onChange={(event) => setSize(Number(event.currentTarget.value))}
-                  />
-                </div>
-              )}
-            </div>
+              <div className="toolbar-menu">
+                <button
+                  type="button"
+                  className={openMenu === 'size' ? 'toolbar-menu-button active' : 'toolbar-menu-button'}
+                  title={t(language, 'toolThickness')}
+                  onClick={() => toggleMenu('size')}
+                >
+                  {size}px
+                </button>
+                {openMenu === 'size' && (
+                  <div className="toolbar-popover thickness-popover toolbar-popover-up">
+                    <span className="range-label">{t(language, 'toolThickness')} · {size}px</span>
+                    <div className="thickness-dots">
+                      {[2, 4, 6, 10, 14].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={size === preset ? 'thickness-dot-btn active' : 'thickness-dot-btn'}
+                          onClick={() => setSize(preset)}
+                          title={`${preset}px`}
+                        >
+                          <i style={{ width: Math.min(18, preset + 3), height: Math.min(18, preset + 3) }} />
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      className="size-slider"
+                      type="range"
+                      min="2"
+                      max="18"
+                      value={size}
+                      onChange={(event) => setSize(Number(event.currentTarget.value))}
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             {showOutlineToggle && (
               <button
                 type="button"
-                className={showToolOutline ? 'toolbar-menu-button active text-button' : 'toolbar-menu-button text-button'}
+                className={showToolOutline ? 'toolbar-menu-button active icon-tool' : 'toolbar-menu-button icon-tool'}
                 title={t(language, 'toolOutline')}
                 onClick={() => setShowToolOutline((current) => !current)}
               >
-                ◻
+                <SquareDashed size={16} />
               </button>
             )}
 
             {showToolOptions && (
               <button
                 type="button"
-                className={openMenu === 'tool-options' ? 'toolbar-menu-button active text-button' : 'toolbar-menu-button text-button'}
+                className={openMenu === 'tool-options' ? 'toolbar-menu-button active icon-tool' : 'toolbar-menu-button icon-tool'}
+                title="Opções da ferramenta"
                 onClick={() => toggleMenu('tool-options')}
               >
-                ⚙
+                <SlidersHorizontal size={15} />
               </button>
             )}
 
@@ -2250,6 +2828,15 @@ function CaptureOverlay(): JSX.Element {
             <button className="icon-tool" onClick={() => setSettingsOpen(true)} title={t(language, 'settings')}>
               <ActionIcon type="settings" />
             </button>
+            <button
+              className={ocrScanning ? 'icon-tool ocr-btn active' : 'icon-tool ocr-btn'}
+              onClick={() => void extractTextFromSelection()}
+              disabled={ocrScanning}
+              title={actionTooltip(language, 'ocrAction', 'ocrShortcut', settings)}
+              aria-label={t(language, 'ocrAction')}
+            >
+              <ActionIcon type="ocr" />
+            </button>
             <button className="icon-tool strong" onClick={copySelection} title={`${actionTooltip(language, 'copyAction', 'copyShortcut', settings)} / Enter`}>
               <ActionIcon type="copy" />
             </button>
@@ -2268,142 +2855,76 @@ function CaptureOverlay(): JSX.Element {
           </div>
 
           {hasOptionsRow && (
-            <div className="toolbar-options-dock">
-              {tool === 'magnifier' && (
-                <>
-                  <select
-                    className="palette-select"
-                    value={magnifierMode}
-                    onChange={(event) => setMagnifierMode(event.currentTarget.value as typeof magnifierMode)}
-                  >
-                    <option value="rectangle">{t(language, 'magnifierRect')}</option>
-                    <option value="ellipse">{t(language, 'magnifierEllipse')}</option>
-                  </select>
-                  <label className="dock-slider-row">
-                    <span>
-                      {t(language, 'magnifierWidth')}: {magnifierWidth}px
-                    </span>
-                    <input
-                      className="dock-slider"
-                      type="range"
-                      min="80"
-                      max="900"
-                      value={magnifierWidth}
-                      onChange={(event) => setMagnifierWidth(Number(event.currentTarget.value))}
-                    />
-                  </label>
-                  <label className="dock-slider-row">
-                    <span>
-                      {t(language, 'magnifierHeight')}: {magnifierHeight}px
-                    </span>
-                    <input
-                      className="dock-slider"
-                      type="range"
-                      min="60"
-                      max="700"
-                      value={magnifierHeight}
-                      onChange={(event) => setMagnifierHeight(Number(event.currentTarget.value))}
-                    />
-                  </label>
-                  <label className="dock-slider-row">
-                    <span>
-                      {t(language, 'magnifierCorners')}: {magnifierMode === 'rectangle' ? `${magnifierCornerRadius}px` : '—'}
-                    </span>
-                    <input
-                      className="dock-slider"
-                      type="range"
-                      min="0"
-                      max="32"
-                      value={magnifierCornerRadius}
-                      disabled={magnifierMode !== 'rectangle'}
-                      onChange={(event) => setMagnifierCornerRadius(Number(event.currentTarget.value))}
-                    />
-                  </label>
-                </>
-              )}
-              {(tool === 'blur' || tool === 'pixelate') && (
-                <label className="dock-slider-row dock-slider-row-wide">
-                  <span>
-                    {t(language, 'toolIntensity')}: {privacyIntensity}
-                  </span>
-                  <input
-                    className="dock-slider"
-                    type="range"
-                    min="2"
-                    max="18"
-                    value={privacyIntensity}
-                    onChange={(event) => updatePrivacyIntensity(Number(event.currentTarget.value))}
-                  />
-                </label>
-              )}
-              {tool === 'bubble' && (
-                <>
-                  <select
-                    className="palette-select"
-                    value={bubbleStyle}
-                    onChange={(event) => setBubbleStyle(event.currentTarget.value as typeof bubbleStyle)}
-                  >
-                    <option value="speech">{t(language, 'bubbleSpeech')}</option>
-                    <option value="caption">{t(language, 'bubbleCaption')}</option>
-                    <option value="thought">{t(language, 'bubbleThought')}</option>
-                  </select>
-                  <select
-                    className="palette-select"
-                    value={bubbleBackground}
-                    onChange={(event) => setBubbleBackground(event.currentTarget.value as typeof bubbleBackground)}
-                  >
-                    <option value="filled">{t(language, 'bgFilled')}</option>
-                    <option value="transparent">{t(language, 'bgTransparent')}</option>
-                    <option value="outline">{t(language, 'bgOutline')}</option>
-                  </select>
-                </>
-              )}
-              {tool === 'stamp' && (
-                <>
-                  <select
-                    className="palette-select stamp-select"
-                    value={`${stampTone}:${stampLabel}`}
-                    onChange={(event) => {
-                      const [tone, label] = event.currentTarget.value.split(':') as [StampTone, string]
-                      setStampTone(tone)
-                      setStampLabel(label)
-                    }}
-                  >
-                    {allStampPresets.map((stamp) => (
-                      <option key={`${stamp.tone}:${stamp.label}`} value={`${stamp.tone}:${stamp.label}`}>
-                        {stamp.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    className="stamp-input"
-                    value={stampLabel}
-                    maxLength={18}
-                    onChange={(event) => {
-                      setStampLabel(event.currentTarget.value.toUpperCase())
-                      setStampTone('custom')
-                    }}
-                    placeholder={t(language, 'stampPlaceholder')}
-                  />
-                  <label className="dock-slider-row stamp-size-row">
-                    <span>Tamanho: {stampSize}px</span>
-                    <input
-                      className="dock-slider"
-                      type="range"
-                      min="18"
-                      max="96"
-                      value={stampSize}
-                      onChange={(event) => setStampSize(Number(event.currentTarget.value))}
-                    />
-                  </label>
-                  <button type="button" className="toolbar-menu-button text-button" onClick={saveCurrentStampPreset}>
-                    Salvar modelo
-                  </button>
-                </>
-              )}
-            </div>
+            <CaptureSubOptions
+              tool={tool}
+              language={language}
+              color={color}
+              arrowStyle={arrowStyle}
+              lineStyle={lineStyle}
+              strokeShadow={strokeShadow}
+              shapeFill={shapeFill}
+              rectCornerRadius={rectCornerRadius}
+              highlightMode={highlightMode}
+              textBackground={textBackground}
+              numStampStyle={numStampStyle}
+              nextNumStamp={nextNumStamp}
+              magnifierMode={magnifierMode}
+              magnifierWidth={magnifierWidth}
+              magnifierHeight={magnifierHeight}
+              magnifierCornerRadius={magnifierCornerRadius}
+              magnifierZoom={magnifierZoom}
+              privacyIntensity={privacyIntensity}
+              bubbleStyle={bubbleStyle}
+              bubbleBackground={bubbleBackground}
+              stampLabel={stampLabel}
+              stampTone={stampTone}
+              stampSize={stampSize}
+              allStampPresets={allStampPresets}
+              onArrowStyle={setArrowStyle}
+              onLineStyle={setLineStyle}
+              onStrokeShadow={setStrokeShadow}
+              onShapeFill={setShapeFill}
+              onRectCornerRadius={setRectCornerRadius}
+              onHighlightMode={setHighlightMode}
+              onTextBackground={setTextBackground}
+              onNumStampStyle={setNumStampStyle}
+              onResetNumStamp={() => setNextNumStamp(1)}
+              onMagnifierMode={setMagnifierMode}
+              onMagnifierWidth={setMagnifierWidth}
+              onMagnifierHeight={setMagnifierHeight}
+              onMagnifierCornerRadius={setMagnifierCornerRadius}
+              onMagnifierZoom={setMagnifierZoom}
+              onPrivacyIntensity={updatePrivacyIntensity}
+              onBubbleStyle={setBubbleStyle}
+              onBubbleBackground={setBubbleBackground}
+              onStampSelect={(tone, label) => {
+                setStampTone(tone)
+                setStampLabel(label)
+              }}
+              onStampLabel={(value) => {
+                setStampLabel(value)
+                setStampTone('custom')
+              }}
+              onStampSize={setStampSize}
+              onSaveStampPreset={saveCurrentStampPreset}
+            />
           )}
         </div>
+      )}
+
+      {ocrModalImage && (
+        <OcrModal
+          imageDataUrl={ocrModalImage}
+          uiLanguage={language}
+          inCaptureOverlay
+          autoCopy
+          initialResult={ocrInitialResult}
+          onClose={() => {
+            setOcrModalImage(null)
+            setOcrInitialResult(null)
+          }}
+          onCopied={() => setStatus(t(language, 'ocrSuccess'))}
+        />
       )}
 
       {settingsOpen && (
@@ -2447,11 +2968,15 @@ function CaptureOverlay(): JSX.Element {
         </form>
       )}
 
-      {initialCaptureMode === 'fullscreen' && payload && payload.segments.length > 1 && !selectedRect && (
-        <div className="monitor-picker capture-monitor-picker">
+      {fullscreenActive && payload && payload.segments.length > 1 && !selectedRect && (
+        <div
+          className="monitor-picker capture-monitor-picker"
+          onMouseDown={(event) => event.stopPropagation()}
+          onMouseUp={(event) => event.stopPropagation()}
+        >
           <strong>Escolha qual monitor capturar</strong>
-          <span>Selecione uma tela para abrir o editor de print somente naquele monitor.</span>
-          <div>
+          <span>Clique em uma tela para abrir o modo tela inteira limpo e pronto para anotar ou extrair texto.</span>
+          <div className="monitor-picker-grid">
             {payload.segments.map((segment, index) => (
               <button
                 key={`${segment.x}-${segment.y}-${segment.width}-${segment.height}`}
@@ -2460,16 +2985,35 @@ function CaptureOverlay(): JSX.Element {
                   const rect = { x: segment.x, y: segment.y, width: segment.width, height: segment.height }
                   setSelectedRect(rect)
                   setToolbarPosition(getToolbarPositionForRect(rect))
-                  setTool('pen')
+                  setTool('arrow')
                   setOpenMenu(null)
                   setStatus(t(language, 'fullscreenSelected'))
                 }}
               >
                 <img src={segment.dataUrl} alt="" />
-                <span>{segment.isPrimary ? `Monitor ${index + 1} - principal` : `Monitor ${index + 1}`}</span>
-                <small>{segment.width} x {segment.height}</small>
+                <span>{segment.label || `Monitor ${index + 1}`}{segment.isPrimary ? ' · Principal' : ''}</span>
+                <small>{segment.pixelWidth || segment.width} × {segment.pixelHeight || segment.height}</small>
               </button>
             ))}
+          </div>
+          <div className="monitor-picker-actions">
+            <button
+              type="button"
+              className="monitor-picker-all"
+              onClick={() => {
+                const rect = { x: 0, y: 0, width: payload.virtualDesktop.width, height: payload.virtualDesktop.height }
+                setSelectedRect(rect)
+                setToolbarPosition(getToolbarPositionForRect(rect))
+                setTool('arrow')
+                setOpenMenu(null)
+                setStatus(t(language, 'fullscreenSelected'))
+              }}
+            >
+              Capturar todos os monitores ({payload.virtualDesktop.width} × {payload.virtualDesktop.height})
+            </button>
+            <button type="button" className="monitor-picker-cancel" onClick={() => void window.gcpshot.cancelCapture()}>
+              Cancelar (Esc)
+            </button>
           </div>
         </div>
       )}

@@ -1,8 +1,8 @@
 pkgname=gcpshot
-_debver=0.8.1
-pkgver=0.8.1
+_debver=0.9.0
+pkgver=0.9.0
 pkgrel=1
-pkgdesc='GCPShot - captura de tela, Color Lab e estudio de imagem'
+pkgdesc='GCPShot - captura de tela, OCR embutido, Color Lab e estudio de imagem'
 arch=('x86_64')
 url='https://gestaoculturalpro.com.br'
 license=('GPL-3.0-or-later')

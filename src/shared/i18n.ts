@@ -245,6 +245,14 @@ export type TranslationKey =
   | 'recordingCodecVp8'
   | 'recordingCodecVp9'
   | 'recordingCodecDefault'
+  | 'tabAppearance'
+  | 'ocrAction'
+  | 'ocrRunning'
+  | 'ocrSuccess'
+  | 'ocrEmpty'
+  | 'ocrFailed'
+  | 'shortcutOcr'
+  | 'supportProject'
 
 const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
   'pt-BR': {
@@ -493,7 +501,15 @@ const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
     recordingCodecH264: 'H.264 (hardware preferido)',
     recordingCodecVp8: 'VP8',
     recordingCodecVp9: 'VP9',
-    recordingCodecDefault: 'WebM padrão'
+    recordingCodecDefault: 'WebM padrão',
+    tabAppearance: 'Aparência',
+    ocrAction: 'Extrair texto (OCR)',
+    ocrRunning: 'Reconhecendo texto na área selecionada...',
+    ocrSuccess: 'Texto extraído com sucesso.',
+    ocrEmpty: 'Nenhum texto legível encontrado nesta área.',
+    ocrFailed: 'Não foi possível extrair o texto.',
+    shortcutOcr: 'Extrair texto (OCR)',
+    supportProject: 'Apoie o projeto'
   },
   en: {
     appName: 'GCPShot',
@@ -741,7 +757,15 @@ const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
     recordingCodecH264: 'H.264 (hardware preferred)',
     recordingCodecVp8: 'VP8',
     recordingCodecVp9: 'VP9',
-    recordingCodecDefault: 'Default WebM'
+    recordingCodecDefault: 'Default WebM',
+    tabAppearance: 'Appearance',
+    ocrAction: 'Extract text (OCR)',
+    ocrRunning: 'Recognizing text in selected area...',
+    ocrSuccess: 'Text extracted successfully.',
+    ocrEmpty: 'No readable text found in this area.',
+    ocrFailed: 'Could not extract text.',
+    shortcutOcr: 'Extract text (OCR)',
+    supportProject: 'Support project'
   },
   es: {
     appName: 'GCPShot',
@@ -989,7 +1013,15 @@ const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
     recordingCodecH264: 'H.264 (hardware preferido)',
     recordingCodecVp8: 'VP8',
     recordingCodecVp9: 'VP9',
-    recordingCodecDefault: 'WebM predeterminado'
+    recordingCodecDefault: 'WebM predeterminado',
+    tabAppearance: 'Apariencia',
+    ocrAction: 'Extraer texto (OCR)',
+    ocrRunning: 'Reconociendo texto en el área seleccionada...',
+    ocrSuccess: 'Texto extraído correctamente.',
+    ocrEmpty: 'No se encontró texto legible en esta área.',
+    ocrFailed: 'No se pudo extraer el texto.',
+    shortcutOcr: 'Extraer texto (OCR)',
+    supportProject: 'Apoyar el proyecto'
   }
 }
 

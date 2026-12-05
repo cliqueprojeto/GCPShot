@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { FileText, Images, Layers, LayoutGrid, SlidersHorizontal, Upload } from 'lucide-react'
 import type { AppSettings } from '../shared/capture'
 import type { AppLanguage, TranslationKey } from '../shared/i18n'
 import { t } from '../shared/i18n'
 import { StudioErrorBoundary } from './StudioErrorBoundary'
 import { PhotoEditor, type PhotoEditorHandle } from './PhotoEditor'
+import { OcrModal } from './OcrModal'
 import {
   collageLayouts,
   createThumbnailDataUrl,
@@ -298,6 +300,7 @@ function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, '
   const [selectedEffectId, setSelectedEffectId] = useState<string | null>('effect-fade')
   const [timelineScrubbing, setTimelineScrubbing] = useState(false)
   const [status, setStatus] = useState('')
+  const [ocrImage, setOcrImage] = useState<string | null>(null)
   const previewRequestRef = useRef(0)
   const photoEditorRef = useRef<PhotoEditorHandle>(null)
   const studioVideoPreviewRef = useRef<HTMLVideoElement | null>(null)
@@ -825,39 +828,46 @@ function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, '
     setStatus(result.ok ? videoLabels.exported.replace('{path}', result.path ?? '') : result.error ?? t(language, 'saveFailed'))
   }
 
-  async function exportCurrent(): Promise<void> {
+  async function currentRenderedDataUrl(): Promise<string | null> {
+    if (mode === 'edit') {
+      if (!selectedImage) return null
+      return (await photoEditorRef.current?.exportImage()) ?? null
+    }
+    if (mode === 'layers') return layerPreview
+    return collagePreview
+  }
+
+  async function exportCurrent(format: 'png' | 'jpeg' | 'pdf' = 'png'): Promise<void> {
     try {
-      if (mode === 'edit') {
-        if (!selectedImage) {
-          return
-        }
-
-        setStatus(t(language, 'studioRendering'))
-        const dataUrl = await photoEditorRef.current?.exportImage()
-        if (!dataUrl) return
-        const result = await window.gcpshot.exportStudioImage(dataUrl)
-        setStatus(result.ok ? t(language, 'studioExported', { path: result.path ?? '' }) : result.error ?? t(language, 'saveFailed'))
-        return
-      }
-
-      if (mode === 'layers') {
-        if (!layerPreview) {
-          return
-        }
-
-        const result = await window.gcpshot.exportStudioImage(layerPreview)
-        setStatus(result.ok ? t(language, 'studioExported', { path: result.path ?? '' }) : result.error ?? t(language, 'saveFailed'))
-        return
-      }
-
-      if (!collagePreview) {
-        return
-      }
-
-      const result = await window.gcpshot.exportStudioImage(collagePreview)
+      setStatus(format === 'pdf' ? 'Gerando PDF pesquisável com OCR…' : t(language, 'studioRendering'))
+      const dataUrl = await currentRenderedDataUrl()
+      if (!dataUrl) return
+      const result = await window.gcpshot.exportStudioImage(dataUrl, format)
       setStatus(result.ok ? t(language, 'studioExported', { path: result.path ?? '' }) : result.error ?? t(language, 'saveFailed'))
     } catch {
       setStatus(t(language, 'studioRenderFailed'))
+    }
+  }
+
+  async function copyCurrent(): Promise<void> {
+    try {
+      setStatus(t(language, 'studioRendering'))
+      const dataUrl = await currentRenderedDataUrl()
+      if (!dataUrl) return
+      const result = await window.gcpshot.copyStudioImage(dataUrl)
+      setStatus(result.ok ? 'Imagem copiada para a área de transferência.' : result.error ?? t(language, 'copyFailed'))
+    } catch {
+      setStatus(t(language, 'copyFailed'))
+    }
+  }
+
+  async function runStudioOcr(): Promise<void> {
+    try {
+      const dataUrl = await currentRenderedDataUrl()
+      if (!dataUrl) return
+      setOcrImage(dataUrl)
+    } catch {
+      setStatus(t(language, 'ocrFailed'))
     }
   }
 
@@ -995,34 +1005,48 @@ function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, '
               ← {t(language, 'studioBack')}
             </button>
             <div>
-              <p className="eyebrow">GCPShot / IMAGENS</p>
+              <p className="eyebrow">GCPShot / ESTÚDIO</p>
               <h1>Estúdio de imagem</h1>
             </div>
           </div>
+
+          <div className="studio-mode-tabs">
+            <button type="button" className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}>
+              <SlidersHorizontal size={14} />
+              {t(language, 'studioModeEdit')}
+            </button>
+            <button type="button" className={mode === 'collage' ? 'active' : ''} onClick={() => setMode('collage')}>
+              <LayoutGrid size={14} />
+              {t(language, 'studioModeCollage')}
+            </button>
+            <button type="button" className={mode === 'layers' ? 'active' : ''} onClick={() => setMode('layers')}>
+              <Layers size={14} />
+              Camadas
+            </button>
+          </div>
+
           <div className="nav-actions">
             <button type="button" className="ghost-button" onClick={onOpenSettings}>
               {t(language, 'settings')}
             </button>
             <button type="button" className="ghost-button" onClick={() => void (mode === 'video' ? importVideos() : importImages())}>
-              {mode === 'video' ? videoLabels.import : t(language, 'studioImport')}
+              <Upload size={14} /> {mode === 'video' ? videoLabels.import : t(language, 'studioImport')}
             </button>
-            <button type="button" className="primary-button compact" onClick={() => void (mode === 'video' ? setVideoExportOpen(true) : exportCurrent())}>
-              {mode === 'video' ? videoLabels.export : t(language, 'studioExport')}
+            {mode !== 'video' && (
+              <button
+                type="button"
+                className="ghost-button"
+                title="Exportar PDF pesquisável com OCR embutido"
+                onClick={() => void exportCurrent('pdf')}
+              >
+                <FileText size={14} /> PDF (OCR)
+              </button>
+            )}
+            <button type="button" className="primary-button compact" onClick={() => void (mode === 'video' ? setVideoExportOpen(true) : exportCurrent('png'))}>
+              <Images size={14} /> {mode === 'video' ? videoLabels.export : t(language, 'studioExport')}
             </button>
           </div>
         </header>
-
-        <div className="studio-mode-tabs">
-          <button type="button" className={mode === 'edit' ? 'active' : ''} onClick={() => setMode('edit')}>
-            {t(language, 'studioModeEdit')}
-          </button>
-          <button type="button" className={mode === 'collage' ? 'active' : ''} onClick={() => setMode('collage')}>
-            {t(language, 'studioModeCollage')}
-          </button>
-          <button type="button" className={mode === 'layers' ? 'active' : ''} onClick={() => setMode('layers')}>
-            Camadas
-          </button>
-        </div>
 
         {mode === 'video' ? (
         <div className="video-editor-shell">
@@ -1447,7 +1471,16 @@ function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, '
           <div className="studio-canvas-wrap">
             {mode === 'edit' ? (
               selectedImage ? (
-                <PhotoEditor key={selectedImage.id} ref={photoEditorRef} source={selectedImage.dataUrl} name={selectedImage.name} onSave={saveEditedToLibrary} onLayer={addSelectedAsLayer} />
+                <PhotoEditor
+                  key={selectedImage.id}
+                  ref={photoEditorRef}
+                  source={selectedImage.dataUrl}
+                  name={selectedImage.name}
+                  onSave={saveEditedToLibrary}
+                  onLayer={addSelectedAsLayer}
+                  onCopy={() => void copyCurrent()}
+                  onOcr={() => void runStudioOcr()}
+                />
               ) : (
                 <div className="studio-canvas-empty">
                   <strong>{t(language, 'studioCanvasEmptyTitle')}</strong>
@@ -1637,8 +1670,17 @@ function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, '
           </div>
         )}
 
-        <p className="studio-status">{status}</p>
-        <p className="studio-footnote">{t(language, 'studioFootnote')}</p>
+        {ocrImage && (
+          <OcrModal
+            imageDataUrl={ocrImage}
+            uiLanguage={language}
+            autoCopy
+            onClose={() => setOcrImage(null)}
+            onCopied={() => setStatus(t(language, 'ocrSuccess'))}
+          />
+        )}
+
+        {status && <p className="studio-status">{status}</p>}
       </section>
     </main>
   )

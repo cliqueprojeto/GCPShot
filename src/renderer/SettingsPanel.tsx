@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AppSettings, SettingsShortcutKey } from '../shared/capture'
-import { defaultAppSettings } from '../shared/capture'
 import type { AppLanguage, TranslationKey } from '../shared/i18n'
 import { t } from '../shared/i18n'
 import { ActionIcon, ToolIcon, type EditorTool } from './icons'
-import { Settings2, Keyboard, FileImage, X } from 'lucide-react'
+import { Check, FileImage, Keyboard, Moon, Palette, ScanText, Settings2, Sun, X } from 'lucide-react'
 import type { GlobalShortcutKey, ShortcutInfo } from '../shared/shortcuts'
 import { globalShortcutKeys } from '../shared/shortcuts'
+import { APP_THEMES } from '../shared/themes'
 import { UpdatesSection } from './UpdatesSection'
 import './settings.css'
 
-export type SettingsTab = 'general' | 'shortcuts' | 'formats' | 'video' | 'audio'
+export type SettingsTab = 'general' | 'shortcuts' | 'formats' | 'appearance' | 'video' | 'audio'
 
 type ShortcutField = {
   key: SettingsShortcutKey
   labelKey: TranslationKey
-  icon?: EditorTool | 'copy' | 'save' | 'print' | 'whatsapp' | 'undo' | 'redo' | 'close'
+  icon?: EditorTool | 'copy' | 'save' | 'print' | 'whatsapp' | 'ocr' | 'undo' | 'redo' | 'close'
 }
 
 const shortcutFields: ShortcutField[] = [
@@ -42,6 +42,7 @@ const shortcutFields: ShortcutField[] = [
   { key: 'saveShortcut', labelKey: 'shortcutSave', icon: 'save' },
   { key: 'printShortcut', labelKey: 'shortcutPrint', icon: 'print' },
   { key: 'whatsappShortcut', labelKey: 'shortcutWhatsapp', icon: 'whatsapp' },
+  { key: 'ocrShortcut', labelKey: 'shortcutOcr', icon: 'ocr' },
   { key: 'undoShortcut', labelKey: 'shortcutUndo', icon: 'undo' },
   { key: 'redoShortcut', labelKey: 'shortcutRedo', icon: 'redo' },
   { key: 'cancelShortcut', labelKey: 'shortcutCancel', icon: 'close' }
@@ -81,6 +82,10 @@ function shortcutFromKeyboardEvent(event: React.KeyboardEvent<HTMLInputElement>)
 function ShortcutIcon({ icon }: { icon: ShortcutField['icon'] }): JSX.Element | null {
   if (!icon) {
     return null
+  }
+
+  if (icon === 'ocr') {
+    return <ScanText size={16} />
   }
 
   if (icon === 'copy' || icon === 'save' || icon === 'print' || icon === 'whatsapp' || icon === 'undo' || icon === 'redo' || icon === 'close') {
@@ -147,15 +152,20 @@ export function SettingsPanel({
 
   const mainOptions = useMemo(() => [...new Set([settings.captureShortcut, ...(shortcutInfo?.suggestions.captureShortcut ?? [])])], [settings.captureShortcut, shortcutInfo])
 
+  // Keep Geral (0), Teclas de atalho (1), Formatos (2), Aparência (3) order for stable navigation & tests.
   const tabs = useMemo(
     () =>
       [
         { id: 'general' as const, label: t(language, 'tabGeneral'), icon: Settings2 },
         { id: 'shortcuts' as const, label: t(language, 'tabShortcuts'), icon: Keyboard },
-        { id: 'formats' as const, label: t(language, 'tabFormats'), icon: FileImage }
+        { id: 'formats' as const, label: t(language, 'tabFormats'), icon: FileImage },
+        { id: 'appearance' as const, label: t(language, 'tabAppearance'), icon: Palette }
       ],
     [language]
   )
+
+  const darkThemes = APP_THEMES.filter((item) => item.mode === 'dark')
+  const lightThemes = APP_THEMES.filter((item) => item.mode === 'light')
 
   return (
     <section className={overlay ? 'settings-backdrop capture-settings-backdrop' : 'settings-backdrop'} role="dialog" aria-modal="true" aria-labelledby="settings-title" onKeyDown={(event) => {
@@ -384,6 +394,80 @@ export function SettingsPanel({
               {t(language, 'resetSettings')}
             </button>
           </>
+        )}
+
+        {settingsTab === 'appearance' && (
+          <div className="theme-settings-panel">
+            <div className="theme-group">
+              <header>
+                <Moon size={16} />
+                <h4>Temas Escuros</h4>
+              </header>
+              <div className="theme-cards-grid">
+                {darkThemes.map((item) => {
+                  const selected = settings.theme === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={selected ? 'theme-card active' : 'theme-card'}
+                      aria-pressed={selected}
+                      onClick={() => void onUpdateSetting({ theme: item.id })}
+                    >
+                      <div className="theme-card-preview" style={{ background: item.swatches[0] }}>
+                        <span className="theme-preview-rail" style={{ background: item.swatches[1] }} />
+                        <span className="theme-preview-body">
+                          <i className="theme-preview-bar" style={{ background: item.swatches[2] }} />
+                          <i className="theme-preview-card" style={{ background: item.swatches[1] }} />
+                          <i className="theme-preview-accent" style={{ background: item.swatches[3] }} />
+                        </span>
+                        {selected && <span className="theme-card-check"><Check size={13} /></span>}
+                      </div>
+                      <div className="theme-card-meta">
+                        <strong>{item.name}</strong>
+                        <small>{item.tagline}</small>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="theme-group">
+              <header>
+                <Sun size={16} />
+                <h4>Temas Claros</h4>
+              </header>
+              <div className="theme-cards-grid">
+                {lightThemes.map((item) => {
+                  const selected = settings.theme === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={selected ? 'theme-card active' : 'theme-card'}
+                      aria-pressed={selected}
+                      onClick={() => void onUpdateSetting({ theme: item.id })}
+                    >
+                      <div className="theme-card-preview light" style={{ background: item.swatches[0] }}>
+                        <span className="theme-preview-rail" style={{ background: item.swatches[1] }} />
+                        <span className="theme-preview-body">
+                          <i className="theme-preview-bar" style={{ background: item.swatches[2] }} />
+                          <i className="theme-preview-card" style={{ background: item.swatches[1] }} />
+                          <i className="theme-preview-accent" style={{ background: item.swatches[3] }} />
+                        </span>
+                        {selected && <span className="theme-card-check"><Check size={13} /></span>}
+                      </div>
+                      <div className="theme-card-meta">
+                        <strong>{item.name}</strong>
+                        <small>{item.tagline}</small>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         )}
         </div>
       </div>

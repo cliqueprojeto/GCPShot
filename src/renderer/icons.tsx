@@ -1,5 +1,5 @@
 import type { CaptureAction } from '../shared/capture'
-import { Ruler } from 'lucide-react'
+import { Ruler, ScanText } from 'lucide-react'
 
 export type EditorTool = CaptureAction['tool'] | 'select' | 'move'
 
@@ -69,8 +69,9 @@ export function ToolIcon({ tool }: { tool: EditorTool }): JSX.Element {
 export function ActionIcon({
   type
 }: {
-  type: 'copy' | 'save' | 'print' | 'whatsapp' | 'undo' | 'redo' | 'clear' | 'close' | 'settings' | 'shapes'
+  type: 'copy' | 'save' | 'print' | 'whatsapp' | 'ocr' | 'undo' | 'redo' | 'clear' | 'close' | 'settings' | 'shapes'
 }): JSX.Element {
+  if (type === 'ocr') return <ScanText className="tool-svg" aria-hidden="true" />
   const common = {
     fill: 'none',
     stroke: 'currentColor',
