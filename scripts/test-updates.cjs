@@ -46,8 +46,8 @@ for (const key of shortcuts.globalShortcutKeys) {
   for (const value of shortcuts.shortcutCandidates('linux', key)) assert.ok(!/^Ctrl\+Alt\+(F\d+|T|L|D)$/.test(value), `Linux system collision: ${value}`)
   assert.ok(shortcuts.shortcutCandidates('linux', key).length >= 10, 'Linux must offer many free suggestions')
 }
-// Linux: easiest suggestions are Alt+1…Alt+4, and Shift+digit (never fires on Linux) is never offered.
-assert.deepEqual([...shortcuts.globalShortcutKeys].map((key) => shortcuts.shortcutCandidates('linux', key)[0]), ['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4'])
+// Linux: easiest suggestions are Alt+1…Alt+5, and Shift+digit (never fires on Linux) is never offered.
+assert.deepEqual([...shortcuts.globalShortcutKeys].map((key) => shortcuts.shortcutCandidates('linux', key)[0]), ['Alt+1', 'Alt+2', 'Alt+3', 'Alt+4', 'Alt+5'])
 for (const key of shortcuts.globalShortcutKeys) {
   for (const value of shortcuts.shortcutCandidates('linux', key)) {
     assert.ok(!/Shift\+[0-9]$/.test(value), `Shift+digit suggested on Linux: ${value}`)

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">GCPShot</string>
+    <string name="share_edit_label">Editar no GCPShot</string>
     <string name="tile_capture_label">Capturar GCPShot</string>
-    <string name="accessibility_service_label">GCPShot Atalhos e Captura</string>
-    <string name="accessibility_service_description">Permite capturar a tela instantaneamente com atalhos de botões físicos (ex: Volume+ e Volume-) ou gestos sem sair do aplicativo atual, substituindo a captura padrão limitada do aparelho.</string>
+    <string name="accessibility_service_label">GCPShot Captura Direta e Atalhos</string>
+    <string name="accessibility_service_description">Permite capturar a tela instantaneamente sem diálogo de confirmação usando o botão flutuante de acessibilidade, botões físicos (Volume + Liga/Desliga, Volume+ e Volume-), gestos multitoque e captura longa com rolagem automática.</string>
 </resources>

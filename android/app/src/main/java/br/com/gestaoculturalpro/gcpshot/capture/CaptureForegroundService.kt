@@ -48,6 +48,7 @@ class CaptureForegroundService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
         val autoOcr = intent?.getBooleanExtra(CaptureCoordinator.EXTRA_AUTO_OCR, false) ?: false
+        val colorPick = intent?.getBooleanExtra(CaptureCoordinator.EXTRA_COLOR_PICK, false) ?: false
 
         if (resultCode != Activity.RESULT_OK || data == null) {
             stopSelf()
@@ -56,13 +57,13 @@ class CaptureForegroundService : Service() {
 
         // Wait briefly so the permission dialog disappears before capturing the clean screen
         mainHandler.postDelayed({
-            performCapture(resultCode, data, autoOcr)
+            performCapture(resultCode, data, autoOcr, colorPick)
         }, 320L)
 
         return START_NOT_STICKY
     }
 
-    private fun performCapture(resultCode: Int, data: Intent, autoOcr: Boolean) {
+    private fun performCapture(resultCode: Int, data: Intent, autoOcr: Boolean, colorPick: Boolean) {
         val manager = getSystemService(MediaProjectionManager::class.java)
         val projection = manager?.getMediaProjection(resultCode, data)
         if (projection == null) {
@@ -120,7 +121,7 @@ class CaptureForegroundService : Service() {
 
                 val saved = CaptureCoordinator.saveBitmapToInternalLibrary(this, cropped)
                 cropped.recycle()
-                CaptureCoordinator.openCapturedInEditor(this, saved, autoOcr = autoOcr)
+                CaptureCoordinator.openCapturedInEditor(this, saved, autoOcr = autoOcr, colorPick = colorPick)
             } finally {
                 image.close()
                 cleanup()

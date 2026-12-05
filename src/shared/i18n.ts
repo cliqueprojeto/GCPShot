@@ -192,6 +192,7 @@ export type TranslationKey =
   | 'shortcutCancel'
   | 'settingsArrowHint'
   | 'shortcutFullscreen'
+  | 'shortcutScrollCapture'
   | 'shortcutStudio'
   | 'shortcutLiveColor'
   | 'shortcutRecordRegion'
@@ -447,6 +448,7 @@ const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
     shortcutCancel: 'Cancelar captura',
     settingsArrowHint: 'Atalhos',
     shortcutFullscreen: 'Capturar tela inteira',
+    shortcutScrollCapture: 'Página inteira (Rolagem)',
     shortcutStudio: 'Abrir estúdio',
     shortcutLiveColor: 'Live Color (conta-gotas)',
     shortcutRecordRegion: 'Gravar região',
@@ -703,6 +705,7 @@ const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
     shortcutCancel: 'Cancel capture',
     settingsArrowHint: 'Shortcuts',
     shortcutFullscreen: 'Capture full screen',
+    shortcutScrollCapture: 'Full page (Scrolling)',
     shortcutStudio: 'Open studio',
     shortcutLiveColor: 'Live Color (eyedropper)',
     shortcutRecordRegion: 'Record region',
@@ -959,6 +962,7 @@ const translations: Record<ResolvedLanguage, Record<TranslationKey, string>> = {
     shortcutCancel: 'Cancelar captura',
     settingsArrowHint: 'Atajos',
     shortcutFullscreen: 'Capturar pantalla completa',
+    shortcutScrollCapture: 'Página completa (Desplazamiento)',
     shortcutStudio: 'Abrir estudio',
     shortcutLiveColor: 'Live Color (cuentagotas)',
     shortcutRecordRegion: 'Grabar región',

@@ -28,12 +28,12 @@ Livre · Gratuito · Sem anúncios · Windows, macOS, Linux e Android · Portugu
 
 O **GCPShot** faz parte da série de aplicativos **GCP** da [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br). Ele reúne em um único espaço criativo — no computador e no celular:
 
-- **Captura, setas curvas e Mapas Mentais com prints**: região, tela inteira limpa (sem bordas de recorte) ou **Captura OCR**, com 9 estilos de setas (*GCP Pro*, *Curva*, *Mapa Mental*, *Conector 90°*, *Clássica*, *Stealth*, *Bloco*, *Dupla* e *Aberta*), **conectores automáticos magnéticos** entre formas, controle fino de espessura (`1–24px`), sub-barras que recolhem automaticamente ao clicar fora ou pressionar `Esc`, marca-texto, formas com preenchimento, balões, carimbos, numeração automática, lupa, desfoque/pixelização e régua calibrada.
+- **Captura, Página Inteira (Rolagem) e Mapas Mentais com prints**: região, tela inteira limpa (sem bordas de recorte), **Página Inteira rolando até o final com costura automática** ou **Captura OCR**, com 9 estilos de setas (*GCP Pro*, *Curva*, *Mapa Mental*, *Conector 90°*, *Clássica*, *Stealth*, *Bloco*, *Dupla* e *Aberta*), **conectores automáticos magnéticos** entre formas, **seleção/movimento/redimensionamento/edição/exclusão inteligente de qualquer elemento já inserido**, controle fino de espessura (`1–24px`), sub-barras que recolhem automaticamente ao clicar fora ou pressionar `Esc`, marca-texto, formas com preenchimento, balões, carimbos, numeração automática, lupa, desfoque/pixelização e régua calibrada.
 - **OCR offline embutido + PDF pesquisável**: escaneia textos com feixe visual animado na tela, **copia automaticamente para a área de transferência** (pronto para colar em qualquer app) priorizando o idioma da interface, e permite **exportar capturas em PDF pesquisável** visualmente idênticas.
-- **Estúdio de imagem redesenhado**: layout unificado em 3 colunas com **Moldura / Beautify** (gradientes, margem e cantos arredondados), **12 filtros**, luz e cor, comparar Antes/Depois, recorte, redimensionar, colagens, camadas, OCR e exportação em PNG/JPEG/WebP/PDF (OCR).
+- **Estúdio de imagem redesenhado**: layout unificado em 3 colunas com nova modalidade **Página Inteira (Rolagem)**, **Moldura / Beautify** (gradientes, margem e cantos arredondados), **12 filtros**, luz e cor, comparar Antes/Depois, recorte, redimensionar, colagens, camadas, OCR e exportação em PNG/JPEG/WebP/PDF (OCR).
 - **8 temas claros e escuros**: alterne instantaneamente pela barra superior ou em **Configurações → Aparência**.
-- **Color Lab, Live Color e Paletas**: HEX/RGB/HSL, contraste WCAG AA/AAA, harmonias, conta-gotas com lupa em tempo real e exportação JSON/CSS.
-- **Aplicativo nativo para Android**: captura integrada ao sistema (botão flutuante, bloco rápido, atalhos nos botões de volume, agitar o celular e interceptação de prints padrão), desenho suave com curvas Bézier, setas curvas e conectores, OCR offline, PDF pesquisável e atualizações diretas pelo GitHub com assinatura oficial de release.
+- **Color Lab, Live Color e Paletas**: HEX/RGB/HSL, contraste WCAG AA/AAA, harmonias, conta-gotas com lupa de pixels em tempo real (Desktop e Android) e exportação JSON/CSS.
+- **Aplicativo nativo para Android**: captura direta sem diálogos repetidos via Acessibilidade (botão flutuante de acessibilidade, bolha flutuante, bloco rápido, **Volume + Liga/Desliga**, **gestos com 2, 3 e 4 dedos / pousar 4 dedos**, **gestos rápidos nas bordas para voltar/avançar**, **Página Inteira com rolagem e costura automática**, **Live Color com lupa 9×9**, agitar o celular e **integração no menu Compartilhar / Abrir com**), edição inteligente de elementos (mover, redimensionar, editar e excluir), Desfazer/Refazer ergonômico para o polegar, OCR offline, PDF pesquisável e atualizações diretas pelo GitHub com assinatura oficial de release.
 
 Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu dispositivo**.
 
@@ -41,24 +41,26 @@ Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu
 
 | Versão | Destaques |
 |---|---|
+| **0.9.2** | **Selecionar, mover, redimensionar, editar, duplicar e excluir qualquer elemento já inserido** (Desktop e Android); **nova modalidade Página Inteira (Rolagem + Costura automática)** com atalho global e acesso direto no Estúdio; **Android**: **Live Color real com lupa de pixels 9×9**, botão flutuante de acessibilidade corrigido, captura direta sem diálogo de compartilhar tela, presença nativa na lista **Compartilhar / Editar no GCPShot**, novos atalhos físicos (**Volume + Liga/Desliga**), **gestos com 2/3/4 dedos, pousar 4 dedos e bordas rápidas (Voltar/Avançar)**, **Desfazer/Refazer ergonômico** e correção do entalhe/barra de status |
 | **0.9.1** | **Sub-barras e popovers que fecham automaticamente ao clicar fora ou com `Esc`**; **setas curvas, Curva S (Mapa Mental) e Conector 90°** com **encaixe magnético automático** que acompanha formas movidas; **controle fino de espessura (`1–24px`)** para formas e desenhos; **paletas exclusivas GCP**; **atualização automática do cache de ícones no Arch/BigLinux/KDE Plasma**; e **APK Android assinado com certificado oficial de release (v1/v2/v3)** |
 | **0.9.0** | **Interface premium & novo ícone oficial**; **8 temas claros e escuros**; **OCR offline embutido** com efeito visual de escaneamento e cópia automática; **PDF pesquisável com OCR**; **Estúdio de Imagem redesenhado** com Moldura e 12 filtros; **tela inteira limpa**; **modal ♡ Apoie (PIX + Stripe)**; e **lançamento do aplicativo nativo para Android** |
-| **0.8.1** | Linux com vários monitores: **monitor certo e tamanho certo** no Wayland (KDE Plasma/BigLinux), região exata em telas com escala, tela inteira com a barra de tarefas e correções nas teclas de atalho |
 
 As notas completas ficam nos arquivos `RELEASE-NOTES-*.md` e nas [Releases](https://github.com/cliqueprojeto/GCPShot/releases).
 
 ## ✨ Recursos
 
-### 📸 Captura, setas curvas, Mapas Mentais e OCR
+### 📸 Captura, Página Inteira (Rolagem), Mapas Mentais e OCR
 
 | | Ferramenta | Para que serve |
 |---|---|---|
 | 🔲 | **Região e tela inteira limpa** | Seleção livre com alças de ajuste ou captura em tela inteira sem bordas artificiais, com barra superior limpa e troca rápida de monitor |
+| 📜 | **Página Inteira (Rolagem + Costura)** | Rola automaticamente sites, documentos e aplicativos até o final, detecta cabeçalhos/rodapés fixos e costura tudo em uma imagem única perfeita (`Alt+5` no Linux / `Alt+Shift+L` no Windows / botão dedicado no Estúdio e no Android) |
+| ✏️ | **Seleção e edição inteligente de elementos** | Clique ou dê duplo clique sobre qualquer seta, forma, texto, carimbo ou traço já inserido para **mover, redimensionar pelas alças, editar texto/cor/espessura ao vivo, duplicar, trazer para frente ou excluir** (`Delete`) |
 | 🔤 | **OCR offline com escaneamento visual** | Ícone contextual na barra ou captura direta de texto (`Ctrl+Shift+O`): efeito visual de laser na tela, prioriza o idioma da interface e **copia o texto automaticamente** para colar na hora |
 | 📑 | **PDF pesquisável (com OCR)** | Exporta a captura visualmente idêntica com camada invisível de texto selecionável e pesquisável |
 | ↪️ | **Setas curvas & Mapa Mental (9 estilos)** | *GCP Pro* (cônica com halo e sombra), *Curva* (arco invertível), *Mapa Mental* (curva S orgânica), *Conector* (90° arredondado), *Clássica*, *Stealth*, *Bloco*, *Dupla* e *Aberta* com **auto-conexão magnética** entre formas e textos |
 | 🖍️ | **Caneta, marca-texto e formas** | Controle completo de espessura (`1–24px`), desenho livre, marca-texto translúcido, retângulo (com cantos ajustáveis), elipse, linha e estrela com contorno, preenchimento translúcido ou sólido |
-| 💬 | **Texto, balões e carimbos** | Texto livre, em pílula ou cartão; balões de fala/legenda/pensamento; carimbos prontos ou personalizados |
+| 💬 | **Texto, balões e carimbos** | Texto livre, em pílula ou cartão; balões de fala/legenda/pensamento; carimbos prontos ou personalizados (editáveis com duplo clique) |
 | 🔢 | **Numeração automática** | Badges numerados (`#1, #2, #3…`) em círculo, quadrado arredondado ou contorno |
 | 🔍 | **Lupa, desfoque, pixelização e régua** | Ampliar detalhes, ocultar dados sensíveis e medir distâncias em centímetros |
 
@@ -66,7 +68,7 @@ Ações em um clique: **extrair texto (OCR)**, **copiar**, **salvar** (PNG, JPEG
 
 ### 🎨 Estúdio de imagem redesenhado
 
-- **Workspace 3 colunas**: biblioteca de capturas sempre visível à esquerda, palco central com zoom, **Antes/Depois**, **OCR**, **Copiar** e inspetor contextual à direita.
+- **Workspace 3 colunas**: biblioteca de capturas sempre visível à esquerda, palco central com zoom, **Página Inteira (Rolagem)**, **Antes/Depois**, **OCR**, **Copiar** e inspetor contextual à direita.
 - **Moldura / Beautify**: transforme prints em apresentações prontas com fundos gradientes, margem, cantos arredondados, sombra e barra de janela.
 - **12 filtros + Luz e cor**: *Original, Vívido, Cinema, P&B, Noir, Filme, Quente, Frio, Sépia, Retrô, Cromo e Pastel*, além de exposição, contraste, saturação, temperatura, vinheta, recorte, redimensionar, retoque por clonagem, remoção de fundo, **Colagens** e **Camadas**.
 
@@ -78,19 +80,21 @@ Ações em um clique: **extrair texto (OCR)**, **copiar**, **salvar** (PNG, JPEG
 ### 🌈 Color Lab, Live Color e paletas
 
 - **Cor em foco** com HEX, RGB e HSL prontos para copiar, **contraste WCAG** (AA e AAA), **harmonias** automáticas e histórico.
-- **Live Color**: conta-gotas para qualquer ponto da tela, com **lupa ampliada em tempo real**, grade de pixels e ajuste fino pelas setas.
+- **Live Color (Desktop e Android)**: conta-gotas para qualquer ponto da tela ou imagem, com **lupa ampliada de pixels em tempo real**, leitura imediata de HEX/RGB/HSL e envio direto para o Color Lab.
 - **Paletas estratégicas GCP** (*Destaque*, *GCP*, *Mapa Mental*, *Editorial*, *Neon*) + **Minhas Paletas** exportáveis em **JSON** ou **CSS**, acessíveis direto dentro da barra de captura.
 
 ## 📱 GCPShot para Android (Nativo)
 
 O **GCPShot Android** (`br.com.gestaoculturalpro.gcpshot`) foi desenvolvido de forma 100% nativa em **Kotlin + Jetpack Compose + Material 3** para substituir a captura limitada padrão do aparelho:
 
-- **Integração total ao Android**:
-  - **Botão flutuante discreto** sobre qualquer app (toque = capturar e anotar; segurar = capturar e extrair texto OCR).
-  - **Bloco nas Configurações Rápidas** (*Quick Settings Tile*) na barra de notificações.
-  - **Atalhos personalizáveis de botões físicos e gestos** via Acessibilidade (*Volume+ e Volume- juntos*, *Segurar Volume-*, *Duplo toque em Volume+* e *Agitar o celular*) com captura instantânea sem avisos repetitivos no Android 11+.
-  - **Interceptação automática de capturas do sistema**: ao tirar um print pelos botões padrão do celular, o GCPShot detecta e abre automaticamente no editor.
-- **Desenho otimizado para os dedos**: traços suavizados por curvas quadráticas de Bézier, setas *GCP Pro*, *Curva*, *Mapa Mental* e *Conector* com encaixe magnético, slider fino de espessura (`2–18dp`), marca-texto, formas, numeração, mosaico de privacidade e texto em pílula.
+- **Integração total ao Android (Captura Direta sem diálogo)**:
+  - **Botão Flutuante de Acessibilidade** (1 toque = captura direta sem popup de confirmação!) e **Bolha Flutuante** sobre qualquer app (1 toque = capturar; 2 toques = Página Inteira rolando; segurar = OCR automático).
+  - **Página Inteira (Rolagem + Costura automática)**: captura páginas longas do Chrome, documentos e apps rolando automaticamente até o fim com costura pixel-exata.
+  - **Aparece no Compartilhar e Abrir com ("Editar no GCPShot")**: ao tirar print com o botão nativo do celular ou abrir uma imagem na Galeria, compartilhe direto para o **GCPShot** para editar e anotar.
+  - **Atalhos personalizáveis de botões físicos e gestos multitoque**: *Volume - + Liga/Desliga*, *Volume + + Liga/Desliga*, *Volume+ e Volume- juntos*, *Segurar Volume-*, *Duplo toque Volume+*, *Triplo toque Volume-*, **Deslizar com 2, 3 ou 4 dedos**, **Pousar 4 dedos na tela**, **Deslizar da borda lateral**, **Gestos rápidos nas bordas (Voltar / Avançar)**, *Agitar (Shake)* e *Bloco nas Configurações Rápidas*.
+- **Live Color no Android**: capture a tela ou escolha uma imagem para abrir a **lupa ampliada de pixels 9×9** acima do dedo, copiar o HEX com 1 toque e abrir direto no Color Lab com cálculo WCAG e harmonias.
+- **Editor ergonômico respeitando entalhe e barra de gestos**:
+  - **Desfazer / Refazer estratégico** ao alcance do polegar, **Mover / Redimensionar / Editar / Duplicar / Excluir** qualquer elemento já inserido, traços suavizados por Bézier, setas *GCP Pro*, *Curva*, *Mapa Mental* e *Conector* com encaixe magnético, slider de espessura (`2–18dp`), marca-texto, formas, numeração, mosaico de privacidade e texto em pílula.
 - **OCR offline no aparelho (ML Kit embarcado)**: efeito visual de escaneamento a laser, cópia automática para a área de transferência e exportação em **PDF pesquisável**.
 - **Estúdio móvel, Color Lab, 8 temas claros/escuros e ♡ Apoie (PIX + Stripe)**.
 - **Atualizações diretas pelo GitHub**: assinatura oficial de release (`v1/v2/v3`), notificação dentro do app, download com progresso, validação `SHA-256` e atualização direta sem desinstalar.
@@ -101,11 +105,12 @@ O GCPShot **verifica no seu sistema quais combinações estão livres** antes de
 
 | Ação | Linux | Windows | macOS | Android |
 | --- | --- | --- | --- | --- |
-| Capturar região / tela | `Alt+1` | `Alt+Shift+S` | `Ctrl+Shift+S` | `Vol+ e Vol-` / Botão Flutuante / Bloco Rápido |
-| Capturar tela inteira | `Alt+2` | `Alt+Shift+F` | `Ctrl+Shift+F` | Interceptação automática de print do sistema |
-| Capturar texto (OCR) | `Ctrl+Shift+O` | `Ctrl+Shift+O` | `Cmd+Shift+O` | Segurar Botão Flutuante / Botão OCR |
+| Capturar região / tela | `Alt+1` | `Alt+Shift+S` | `Ctrl+Shift+S` | `Vol- + Power` / `Vol+ e Vol-` / Botão Flutuante / Gestos 2–4 dedos |
+| Capturar tela inteira | `Alt+2` | `Alt+Shift+F` | `Ctrl+Shift+F` | Compartilhar print nativo → **Editar no GCPShot** |
+| Página inteira (Rolagem) | `Alt+5` | `Alt+Shift+L` | `Ctrl+Shift+L` | Botão **Página Inteira** / 2 toques na Bolha Flutuante |
+| Capturar texto (OCR) | `Ctrl+Shift+O` | `Ctrl+Shift+O` | `Cmd+Shift+O` | Segurar Bolha Flutuante / Botão OCR |
 | Abrir o Estúdio | `Alt+3` | `Alt+Shift+E` | `Ctrl+Shift+E` | Aba Estúdio |
-| Live Color | `Alt+4` | `Alt+Shift+C` | `Ctrl+Shift+C` | Aba Cores |
+| Live Color | `Alt+4` | `Alt+Shift+C` | `Ctrl+Shift+C` | Aba Cores → **Cor da tela** (Lupa 9×9) |
 
 ## ⬇️ Download e instalação
 
@@ -113,13 +118,13 @@ Baixe o instalador do seu sistema na [página da última versão](https://github
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
-| **Arch, BigLinux, Manjaro** | `gcpshot-0.9.1-1-x86_64.pkg.tar.zst` | Dê dois cliques pelo Pamac (**Instalar pacotes locais**) e confirme. |
-| **Debian 12+, Ubuntu 22.04+, Mint 21+** | `GCPShot-0.9.1-Linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
-| **Fedora, openSUSE** | `GCPShot-0.9.1-Linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
-| **Android 8.0+ (API 26+)** | `GCPShot-0.9.1-Android.apk` | Baixe o APK oficial assinado no celular, toque para instalar e siga o checklist de permissões em **Ajustes**. |
-| **Windows 10 e 11 (x64)** | `GCPShot-0.9.1-Windows-x64.exe` | Dê dois cliques e avance. |
-| **macOS 14+ Apple Silicon** | `GCPShot-0.9.1-macOS-arm64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
-| **macOS 14+ Intel** | `GCPShot-0.9.1-macOS-x64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
+| **Arch, BigLinux, Manjaro** | `gcpshot-0.9.2-1-x86_64.pkg.tar.zst` | Dê dois cliques pelo Pamac (**Instalar pacotes locais**) e confirme. |
+| **Debian 12+, Ubuntu 22.04+, Mint 21+** | `GCPShot-0.9.2-Linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
+| **Fedora, openSUSE** | `GCPShot-0.9.2-Linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
+| **Android 8.0+ (API 26+)** | `GCPShot-0.9.2-Android.apk` | Baixe o APK oficial assinado no celular, toque para instalar e siga o checklist de permissões em **Ajustes**. |
+| **Windows 10 e 11 (x64)** | `GCPShot-0.9.2-Windows-x64.exe` | Dê dois cliques e avance. |
+| **macOS 14+ Apple Silicon** | `GCPShot-0.9.2-macOS-arm64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
+| **macOS 14+ Intel** | `GCPShot-0.9.2-macOS-x64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
 
 <details>
 <summary><b>Instalar pelo terminal (Linux)</b></summary>

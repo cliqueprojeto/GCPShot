@@ -1,4 +1,4 @@
-export const globalShortcutKeys = ['captureShortcut', 'fullscreenShortcut', 'studioShortcut', 'liveColorShortcut'] as const
+export const globalShortcutKeys = ['captureShortcut', 'fullscreenShortcut', 'studioShortcut', 'liveColorShortcut', 'scrollCaptureShortcut'] as const
 export type GlobalShortcutKey = typeof globalShortcutKeys[number]
 export type ShortcutInfo = {
   platform: string
@@ -15,15 +15,17 @@ const actionKeys: Record<GlobalShortcutKey, string[]> = {
   captureShortcut: ['S', 'R', 'A', '1', 'F6'],
   fullscreenShortcut: ['F', 'T', 'G', '2', 'F7'],
   studioShortcut: ['E', 'O', 'J', '3', 'F8'],
-  liveColorShortcut: ['C', 'K', 'Q', '4', 'F9']
+  liveColorShortcut: ['C', 'K', 'Q', '4', 'F9'],
+  scrollCaptureShortcut: ['L', 'W', 'Z', '5', 'F10']
 }
 
-/** Single-hand number keys per action (Alt+1…Alt+4 first, Alt+5…Alt+8 as the next free option). */
+/** Single-hand number keys per action (Alt+1…Alt+5 first, Alt+6…Alt+0 as the next free option). */
 const actionDigits: Record<GlobalShortcutKey, string[]> = {
-  captureShortcut: ['1', '5'],
-  fullscreenShortcut: ['2', '6'],
-  studioShortcut: ['3', '7'],
-  liveColorShortcut: ['4', '8']
+  captureShortcut: ['1', '6'],
+  fullscreenShortcut: ['2', '7'],
+  studioShortcut: ['3', '8'],
+  liveColorShortcut: ['4', '9'],
+  scrollCaptureShortcut: ['5', '0']
 }
 
 /** Modifier groups ranked by how easy they are to press on each OS. */

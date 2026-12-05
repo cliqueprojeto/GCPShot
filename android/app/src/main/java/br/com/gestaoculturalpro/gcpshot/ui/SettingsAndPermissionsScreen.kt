@@ -328,7 +328,7 @@ fun SettingsAndPermissionsScreen(
 
             ToggleRow(
                 title = "Botão flutuante na tela",
-                subtitle = "Toque = Capturar · Segurar = OCR automático",
+                subtitle = "1 toque = Capturar · 2 toques = Página Inteira (Rolagem) · Segurar = OCR",
                 checked = settings.floatingBubbleEnabled,
                 onCheckedChange = { enabled ->
                     if (enabled && !Settings.canDrawOverlays(context)) {
@@ -366,6 +366,71 @@ fun SettingsAndPermissionsScreen(
                 checked = settings.autoCopyOcr,
                 onCheckedChange = { enabled ->
                     onUpdateSettings { it.copy(autoCopyOcr = enabled) }
+                }
+            )
+        }
+
+        // 3b. Multitouch Screen Gestures (2/3/4 fingers & Edge Swipe)
+        SectionCard(title = "Gestos multitoque na tela") {
+            Text(
+                text = "Escolha um gesto de 2, 3 ou 4 dedos (ou puxar pela borda lateral) para capturar sem apertar botões físicos. Requer permissão de sobreposição ou acessibilidade.",
+                fontSize = 12.sp,
+                color = gcp.spec.textSecondary
+            )
+            br.com.gestaoculturalpro.gcpshot.data.TouchGestureMode.entries.forEach { gMode ->
+                val selected = settings.touchGestureMode == gMode
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) gcp.spec.accent.copy(alpha = 0.14f) else gcp.spec.surfaceVariant)
+                        .border(
+                            1.dp,
+                            if (selected) gcp.spec.accent else gcp.spec.border,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            if (gMode != br.com.gestaoculturalpro.gcpshot.data.TouchGestureMode.DISABLED &&
+                                !Settings.canDrawOverlays(context) &&
+                                GcpShotAccessibilityService.instance == null
+                            ) {
+                                Toast.makeText(
+                                    context,
+                                    "Ative Sobreposição ou Acessibilidade acima para habilitar gestos em qualquer app.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            onUpdateSettings { it.copy(touchGestureMode = gMode) }
+                            FloatingCaptureService.sync(context)
+                        }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (selected) gcp.spec.accent else gcp.spec.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(gMode.title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = gcp.spec.textPrimary)
+                        Text(gMode.subtitle, fontSize = 11.5.sp, color = gcp.spec.textSecondary)
+                    }
+                }
+            }
+
+            ToggleRow(
+                title = "Gestos rápidos nas bordas (Voltar / Avançar)",
+                subtitle = "Borda esquerda → direita volta a tela; direita → esquerda avança/alterna apps",
+                checked = settings.edgeNavGesturesEnabled,
+                onCheckedChange = { enabled ->
+                    if (enabled && !Settings.canDrawOverlays(context)) {
+                        Toast.makeText(context, "Ative primeiro a permissão de sobreposição e acessibilidade acima.", Toast.LENGTH_LONG).show()
+                    } else {
+                        onUpdateSettings { it.copy(edgeNavGesturesEnabled = enabled) }
+                        FloatingCaptureService.sync(context)
+                    }
                 }
             )
         }

@@ -25,19 +25,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +65,10 @@ import kotlin.math.roundToInt
 @Composable
 fun ColorLabScreen(
     palettes: List<SavedPalette>,
+    pickedHex: String? = null,
+    onConsumePickedHex: () -> Unit = {},
+    onStartLiveColorScreen: () -> Unit = {},
+    onPickColorFromGallery: () -> Unit = {},
     onSavePalette: (String, List<String>) -> Unit,
     onDeletePalette: (String) -> Unit
 ) {
@@ -71,6 +80,16 @@ fun ColorLabScreen(
     var light by remember { mutableFloatStateOf(64f) }
     var harmonyKind by remember { mutableStateOf("analogous") }
     var paletteName by remember { mutableStateOf("") }
+
+    LaunchedEffect(pickedHex) {
+        if (!pickedHex.isNullOrBlank()) {
+            val hsl = ColorMath.rgbToHsl(ColorMath.hexToRgb(pickedHex))
+            hue = hsl.h.toFloat()
+            sat = hsl.s.toFloat()
+            light = hsl.l.toFloat().coerceIn(8f, 92f)
+            onConsumePickedHex()
+        }
+    }
 
     val hex = ColorMath.hslToHex(hue.roundToInt(), sat.roundToInt(), light.roundToInt())
     val rgb = ColorMath.hexToRgb(hex)
@@ -94,17 +113,57 @@ fun ColorLabScreen(
     ) {
         Column {
             Text(
-                text = "COLOR LAB & PALETAS",
+                text = "COLOR LAB & LIVE COLOR",
                 color = gcp.spec.accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp
             )
             Text(
-                text = "Cores, WCAG e Harmonias",
+                text = "Conta-gotas, WCAG e Harmonias",
                 style = MaterialTheme.typography.titleLarge,
                 color = gcp.spec.textPrimary
             )
+        }
+
+        // Live Color Eyedropper Hero Card (Screen + Gallery Image)
+        Surface(
+            color = gcp.spec.accent.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, gcp.spec.accent.copy(alpha = 0.48f), RoundedCornerShape(18.dp))
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Colorize, contentDescription = null, tint = gcp.spec.accent, modifier = Modifier.size(20.dp))
+                    Column {
+                        Text("Live Color — Capturar cor com lupa", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = gcp.spec.textPrimary)
+                        Text("Captura a tela ou uma imagem e abre a lupa de pixels 9×9.", fontSize = 11.5.sp, color = gcp.spec.textSecondary)
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onStartLiveColorScreen,
+                        colors = ButtonDefaults.buttonColors(containerColor = gcp.spec.accent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Colorize, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Cor da tela", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onPickColorFromGallery,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("De imagem", fontSize = 12.5.sp)
+                    }
+                }
+            }
         }
 
         // Focused Color Hero Card

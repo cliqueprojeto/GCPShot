@@ -27,18 +27,23 @@ import packageJson from '../../package.json'
 import appIcon from '../../build/icon.png'
 import {
   ArrowUpRight,
+  CopyPlus,
   Crop,
   Crosshair,
   GripVertical,
   Images,
+  Layers,
   Monitor,
   Palette,
+  Pencil,
   Pipette,
   Scan,
   ScanText,
+  ScrollText,
   SlidersHorizontal,
   Sparkles,
-  SquareDashed
+  SquareDashed,
+  Trash2
 } from 'lucide-react'
 import { WorkspaceShell } from './WorkspaceShell'
 import { ContributionPanel } from './ContributionPanel'
@@ -57,6 +62,14 @@ import {
   syncConnectedArrows,
   type AnchorPoint
 } from './annotationRenderer'
+import {
+  getActionBounds,
+  getActionHandles,
+  hitTestActions,
+  hitTestElementHandle,
+  resizeActionByHandle,
+  type ElementHandleId
+} from './actionManipulation'
 import { Studio } from './Studio'
 import { ColorLab } from './ColorLab'
 import {
@@ -76,9 +89,18 @@ import { defaultPixelsPerCm, drawMeasurement, measureLabel, validMeasureScale } 
 import { MeasurementLine } from './MeasurementLine'
 
 type PendingText = {
-  tool: 'text' | 'bubble'
+  tool: 'text' | 'bubble' | 'stamp'
   at: Point
   value: string
+  editingActionId?: string
+}
+type ElementDragState = {
+  mode: 'move' | 'resize'
+  actionId: string
+  handle?: ElementHandleId
+  startPoint: Point
+  originAction: CaptureAction
+  moved?: boolean
 }
 type ToolbarMenu = 'shapes' | 'colors' | 'size' | 'tool-options' | 'measure' | null
 type SelectionAdjustState = {
@@ -354,6 +376,7 @@ function Landing(): JSX.Element {
   const tools = [
     { title: 'Capturar região', detail: 'Seleção livre com setas curvas, conectores e anotações', shortcut: settings.captureShortcut, icon: Scan, tone: 'primary', action: () => void startCapture('region') },
     { title: 'Tela inteira', detail: 'Capture o monitor completo sem bordas', shortcut: settings.fullscreenShortcut, icon: Monitor, tone: 'screen', action: () => void startCapture('fullscreen') },
+    { title: 'Página inteira (Rolagem)', detail: 'Rola sites/apps até o final com costura automática', shortcut: settings.scrollCaptureShortcut, icon: ScrollText, tone: 'studio', action: () => void startCapture('scroll') },
     { title: 'Capturar texto (OCR)', detail: 'Escaneia e copia o texto automaticamente', shortcut: settings.ocrShortcut, icon: ScanText, tone: 'ocr', action: () => void startCapture('ocr') },
     { title: 'Estúdio de imagem', detail: 'Molduras, filtros, PDF com OCR e camadas', shortcut: settings.studioShortcut, icon: Images, tone: 'studio', action: () => setView('studio') },
     { title: 'Color Lab', detail: 'Cores, harmonias e contraste WCAG', shortcut: '', icon: Pipette, tone: 'color', action: () => setView('colors') },
@@ -501,13 +524,185 @@ function CaptureOverlay(): JSX.Element {
     setPixelsPerCm(value)
     setActions((current) => current.map((action) => action.tool === 'measure' ? { ...action, pixelsPerCm: value } : action))
   }
-  const [movingLast, setMovingLast] = useState<{ point: Point; action: CaptureAction } | null>(null)
+  const [selectedActionId, setSelectedActionId] = useState<string | null>(null)
+  const [elementDrag, setElementDrag] = useState<ElementDragState | null>(null)
+  const [elementHoverCursor, setElementHoverCursor] = useState<string | null>(null)
   const [selectionAdjust, setSelectionAdjust] = useState<SelectionAdjustState | null>(null)
   const [selectionHoverHandle, setSelectionHoverHandle] = useState<ResizeHandle | null>(null)
   const [toolbarPosition, setToolbarPosition] = useState<Point | null>(null)
   const [toolbarDrag, setToolbarDrag] = useState<{ origin: Point; start: Point } | null>(null)
   const [pendingText, setPendingText] = useState<PendingText | null>(null)
   const [status, setStatus] = useState('')
+
+  const selectedAction = useMemo(
+    () => (selectedActionId ? actions.find((a) => a.id === selectedActionId) ?? null : null),
+    [actions, selectedActionId]
+  )
+
+  function patchSelectedAction(updater: (current: CaptureAction) => CaptureAction): void {
+    if (!selectedActionId) return
+    setActions((currentActions) =>
+      syncConnectedArrows(currentActions.map((item) => (item.id === selectedActionId ? updater(item) : item)))
+    )
+  }
+
+  function applyColor(nextColor: string): void {
+    setColor(nextColor)
+    if (selectedActionId) {
+      patchSelectedAction((item) => ({ ...item, color: nextColor }))
+    }
+  }
+
+  function applySize(nextSize: number): void {
+    setSize(nextSize)
+    if (selectedActionId) {
+      patchSelectedAction((item) => {
+        if (item.tool === 'text' || item.tool === 'bubble') {
+          return { ...item, size: Math.max(14, nextSize * 4) }
+        }
+        if (item.tool === 'stamp') {
+          return { ...item, size: Math.max(18, nextSize * 5) }
+        }
+        return { ...item, size: nextSize }
+      })
+    }
+  }
+
+  function applyArrowStyle(nextStyle: ArrowStyle): void {
+    setArrowStyle(nextStyle)
+    if (selectedAction?.tool === 'arrow') {
+      patchSelectedAction((item) => (item.tool === 'arrow' ? { ...item, arrowStyle: nextStyle } : item))
+    }
+  }
+
+  function applyFlipCurve(): void {
+    setCurveDirection((d) => (d === 1 ? -1 : 1))
+    if (selectedAction?.tool === 'arrow') {
+      patchSelectedAction((item) =>
+        item.tool === 'arrow' ? { ...item, curveDirection: (item.curveDirection ?? 1) === 1 ? -1 : 1 } : item
+      )
+    }
+  }
+
+  function applyLineStyle(nextStyle: StrokeLineStyle): void {
+    setLineStyle(nextStyle)
+    if (selectedAction && 'lineStyle' in selectedAction) {
+      patchSelectedAction((item) => ('from' in item ? { ...item, lineStyle: nextStyle } : item))
+    }
+  }
+
+  function applyStrokeShadow(nextShadow: boolean): void {
+    setStrokeShadow(nextShadow)
+    if (selectedAction) {
+      patchSelectedAction((item) => ({ ...item, strokeShadow: nextShadow }) as CaptureAction)
+    }
+  }
+
+  function applyShapeFill(nextFill: ShapeFillMode): void {
+    setShapeFill(nextFill)
+    if (selectedAction && (selectedAction.tool === 'rect' || selectedAction.tool === 'ellipse' || selectedAction.tool === 'star')) {
+      patchSelectedAction((item) =>
+        item.tool === 'rect' || item.tool === 'ellipse' || item.tool === 'star'
+          ? { ...item, shapeFill: nextFill }
+          : item
+      )
+    }
+  }
+
+  function applyRectCornerRadius(nextRadius: number): void {
+    setRectCornerRadius(nextRadius)
+    if (selectedAction?.tool === 'rect') {
+      patchSelectedAction((item) => (item.tool === 'rect' ? { ...item, cornerRadius: nextRadius } : item))
+    }
+  }
+
+  function applyTextBackground(nextBg: TextBackgroundMode): void {
+    setTextBackground(nextBg)
+    if (selectedAction?.tool === 'text') {
+      patchSelectedAction((item) => (item.tool === 'text' ? { ...item, textBackground: nextBg } : item))
+    }
+  }
+
+  function applyBubbleStyle(nextStyle: 'speech' | 'caption' | 'thought'): void {
+    setBubbleStyle(nextStyle)
+    if (selectedAction?.tool === 'bubble') {
+      patchSelectedAction((item) => (item.tool === 'bubble' ? { ...item, bubbleStyle: nextStyle } : item))
+    }
+  }
+
+  function applyBubbleBackground(nextBg: 'filled' | 'transparent' | 'outline'): void {
+    setBubbleBackground(nextBg)
+    if (selectedAction?.tool === 'bubble') {
+      patchSelectedAction((item) => (item.tool === 'bubble' ? { ...item, backgroundMode: nextBg } : item))
+    }
+  }
+
+  function applyNumStampStyle(nextStyle: NumStampStyle): void {
+    setNumStampStyle(nextStyle)
+    if (selectedAction?.tool === 'numStamp') {
+      patchSelectedAction((item) => (item.tool === 'numStamp' ? { ...item, numStampStyle: nextStyle } : item))
+    }
+  }
+
+  function deleteSelectedAction(): void {
+    if (!selectedActionId) return
+    const target = actions.find((a) => a.id === selectedActionId)
+    if (!target) {
+      setSelectedActionId(null)
+      return
+    }
+    setActions((currentActions) => currentActions.filter((a) => a.id !== selectedActionId))
+    setRedoStack((currentRedo) => [...currentRedo, target])
+    setSelectedActionId(null)
+    setStatus('Elemento excluído (Ctrl+Z para desfazer).')
+  }
+
+  function duplicateSelectedAction(): void {
+    if (!selectedAction) return
+    const shifted = translateAction(selectedAction, 22, 22)
+    const cloned: CaptureAction =
+      shifted.tool === 'arrow'
+        ? { ...shifted, id: crypto.randomUUID(), fromAnchor: undefined, toAnchor: undefined }
+        : { ...shifted, id: crypto.randomUUID() }
+    setActions((currentActions) => [...currentActions, cloned])
+    setRedoStack([])
+    setSelectedActionId(cloned.id)
+    setStatus('Elemento duplicado.')
+  }
+
+  function bringSelectedToFront(): void {
+    if (!selectedActionId) return
+    setActions((currentActions) => {
+      const target = currentActions.find((a) => a.id === selectedActionId)
+      if (!target) return currentActions
+      return [...currentActions.filter((a) => a.id !== selectedActionId), target]
+    })
+    setStatus('Elemento trazido para frente.')
+  }
+
+  function startEditActionText(action: CaptureAction): void {
+    if (action.tool === 'text' || action.tool === 'bubble') {
+      setPendingText({
+        tool: action.tool,
+        at: action.at,
+        value: action.text,
+        editingActionId: action.id
+      })
+      setSelectedActionId(action.id)
+      setStatus(action.tool === 'bubble' ? t(language, 'enterBubbleText') : t(language, 'enterText'))
+      return
+    }
+    if (action.tool === 'stamp') {
+      setPendingText({
+        tool: 'stamp',
+        at: action.at,
+        value: action.label,
+        editingActionId: action.id
+      })
+      setSelectedActionId(action.id)
+      setStatus('Edite o texto do carimbo e pressione Enter.')
+    }
+  }
 
   const language = settings.language
   const showToolOptions = toolsWithOptions.includes(tool)
@@ -747,6 +942,10 @@ function CaptureOverlay(): JSX.Element {
           setPendingText(null)
           return
         }
+        if (selectedActionId !== null) {
+          setSelectedActionId(null)
+          return
+        }
         if (openMenu !== null) {
           setOpenMenu(null)
           if (selectedRect && !toolbarDrag) {
@@ -774,6 +973,13 @@ function CaptureOverlay(): JSX.Element {
       if (event.key === 'Delete' && event.altKey && selectedRect) {
         event.preventDefault()
         clearAllActions()
+        return
+      }
+
+      const isTypingInput = event.target instanceof HTMLElement && (event.target.isContentEditable || Boolean(event.target.closest('input, textarea, select')))
+      if ((event.key === 'Delete' || event.key === 'Backspace') && !event.altKey && !event.ctrlKey && !event.metaKey && !isTypingInput && selectedActionId && selectedRect) {
+        event.preventDefault()
+        deleteSelectedAction()
         return
       }
 
@@ -836,7 +1042,7 @@ function CaptureOverlay(): JSX.Element {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [language, ocrModalImage, ocrScanning, openMenu, payload, pendingText, redoStack, selectedRect, settings, settingsOpen, toolbarDrag])
+  }, [actions, language, ocrModalImage, ocrScanning, openMenu, payload, pendingText, redoStack, selectedActionId, selectedRect, settings, settingsOpen, toolbarDrag])
 
   function chooseTool(nextTool: EditorTool): void {
     setTool((currentTool) => {
@@ -1059,8 +1265,66 @@ function CaptureOverlay(): JSX.Element {
 
     const point = { x: event.clientX, y: event.clientY }
 
+    // Allow dragging resize handles of the currently selected element from any tool
+    if (selectedRect && selectedAction) {
+      const elHandle = hitTestElementHandle(point, selectedAction, 14)
+      if (elHandle) {
+        setElementDrag({
+          mode: 'resize',
+          actionId: selectedAction.id,
+          handle: elHandle,
+          startPoint: point,
+          originAction: selectedAction
+        })
+        setStatus('Redimensionando elemento…')
+        return
+      }
+    }
+
+    // Alt+Click on any existing element selects & drags it immediately regardless of active tool
+    if (selectedRect && event.altKey) {
+      const hit = hitTestActions(point, actions)
+      if (hit) {
+        setSelectedActionId(hit.id)
+        setElementDrag({
+          mode: 'move',
+          actionId: hit.id,
+          startPoint: point,
+          originAction: hit
+        })
+        setStatus(t(language, 'moveElement'))
+        return
+      }
+    }
+
     if (selectedRect && tool === 'select') {
       const handle = getSelectionResizeHandle(point, selectedRect)
+      if (handle && handle !== 'move') {
+        setSelectedActionId(null)
+        setSelectionAdjust({
+          handle,
+          startPoint: point,
+          originRect: selectedRect,
+          originActions: actions
+        })
+        setStatus(t(language, 'adjustSelection'))
+        return
+      }
+
+      const hit = hitTestActions(point, actions)
+      if (hit) {
+        setSelectedActionId(hit.id)
+        setElementDrag({
+          mode: 'move',
+          actionId: hit.id,
+          startPoint: point,
+          originAction: hit
+        })
+        setStatus(t(language, 'moveElement'))
+        return
+      }
+
+      setSelectedActionId(null)
       if (!handle) {
         return
       }
@@ -1076,17 +1340,31 @@ function CaptureOverlay(): JSX.Element {
     }
 
     if (selectedRect && tool === 'move') {
-      const lastAction = actions.at(-1)
-      if (lastAction && pointInsideSelection(point)) {
-        setMovingLast({ point, action: lastAction })
+      const hit = hitTestActions(point, actions)
+      if (hit) {
+        setSelectedActionId(hit.id)
+        setElementDrag({
+          mode: 'move',
+          actionId: hit.id,
+          startPoint: point,
+          originAction: hit
+        })
         setStatus(t(language, 'moveElement'))
+        return
       }
+      setSelectedActionId(null)
       return
     }
 
     if (selectedRect && tool !== 'select') {
       if (tool === 'text' || tool === 'bubble') {
+        const hitText = hitTestActions(point, actions)
+        if (hitText && (hitText.tool === 'text' || hitText.tool === 'bubble' || hitText.tool === 'stamp')) {
+          startEditActionText(hitText)
+          return
+        }
         if (pointInsideSelection(point)) {
+          setSelectedActionId(null)
           setPendingText({ tool, at: point, value: '' })
           setStatus(tool === 'bubble' ? t(language, 'enterBubbleText') : t(language, 'enterText'))
         }
@@ -1100,6 +1378,7 @@ function CaptureOverlay(): JSX.Element {
         }
 
         setActions((currentActions) => [...currentActions, action])
+        setSelectedActionId(action.id)
         setRedoStack([])
         setStatus(t(language, 'annotationAdded'))
         return
@@ -1112,6 +1391,7 @@ function CaptureOverlay(): JSX.Element {
 
       if (action.tool === 'text' || action.tool === 'bubble' || action.tool === 'stamp' || action.tool === 'numStamp') {
         setActions((currentActions) => [...currentActions, action])
+        setSelectedActionId(action.id)
         setRedoStack([])
         if (action.tool === 'numStamp') {
           setNextNumStamp((current) => current + 1)
@@ -1120,6 +1400,7 @@ function CaptureOverlay(): JSX.Element {
         return
       }
 
+      setSelectedActionId(null)
       setDraftAction(action)
       setStatus(t(language, 'drawing'))
       return
@@ -1132,11 +1413,26 @@ function CaptureOverlay(): JSX.Element {
     setStart(point)
     setCurrent(point)
     setSelectedRect(null)
+    setSelectedActionId(null)
     setActions([])
     setRedoStack([])
     setDraftAction(null)
     setNextNumStamp(1)
     setStatus(t(language, 'confirmArea'))
+  }
+
+  function onDoubleClick(event: React.MouseEvent<HTMLDivElement>): void {
+    if (!selectedRect) return
+    const point = { x: event.clientX, y: event.clientY }
+    const hit = hitTestActions(point, actions)
+    if (!hit) return
+    if (hit.tool === 'text' || hit.tool === 'bubble' || hit.tool === 'stamp') {
+      startEditActionText(hit)
+      return
+    }
+    setSelectedActionId(hit.id)
+    setTool('move')
+    setStatus('Elemento selecionado: arraste, redimensione pelas alças ou pressione Delete para excluir.')
   }
 
   function onMouseMove(event: React.MouseEvent<HTMLDivElement>): void {
@@ -1179,6 +1475,63 @@ function CaptureOverlay(): JSX.Element {
       return
     }
 
+    if (elementDrag) {
+      const dx = point.x - elementDrag.startPoint.x
+      const dy = point.y - elementDrag.startPoint.y
+      const hasMoved = Math.abs(dx) > 1 || Math.abs(dy) > 1
+      if (hasMoved && !elementDrag.moved) {
+        setElementDrag((prev) => (prev ? { ...prev, moved: true } : null))
+      }
+
+      let snappedAnchor: AnchorPoint | null = null
+      if (elementDrag.mode === 'resize' && elementDrag.originAction.tool === 'arrow' && autoConnect) {
+        snappedAnchor = findNearestAnchor(point, actions, 30, elementDrag.actionId)
+        setHoveredAnchor(snappedAnchor)
+      }
+
+      setActions((currentActions) => {
+        const updated = currentActions.map((item) => {
+          if (item.id !== elementDrag.actionId) return item
+          if (elementDrag.mode === 'move') {
+            return translateAction(elementDrag.originAction, dx, dy)
+          }
+          return resizeActionByHandle(
+            elementDrag.originAction,
+            elementDrag.handle ?? 'se',
+            dx,
+            dy,
+            point,
+            snappedAnchor
+          )
+        })
+        return syncConnectedArrows(updated)
+      })
+      return
+    }
+
+    // Hover feedback for selected element handles or selectable elements
+    if (selectedRect) {
+      let nextCursor: string | null = null
+      if (selectedAction) {
+        const handleId = hitTestElementHandle(point, selectedAction, 14)
+        if (handleId) {
+          const found = getActionHandles(selectedAction).find((h) => h.id === handleId)
+          nextCursor = found?.cursor ?? 'nwse-resize'
+        }
+      }
+      if (!nextCursor && (tool === 'select' || tool === 'move')) {
+        const hit = hitTestActions(point, actions)
+        if (hit) {
+          nextCursor = 'move'
+        }
+      }
+      if (nextCursor !== elementHoverCursor) {
+        setElementHoverCursor(nextCursor)
+      }
+    } else if (elementHoverCursor) {
+      setElementHoverCursor(null)
+    }
+
     if (selectedRect && tool === 'select' && !selectionAdjust) {
       setSelectionHoverHandle(getSelectionResizeHandle(point, selectedRect))
     } else if (selectionHoverHandle) {
@@ -1190,21 +1543,6 @@ function CaptureOverlay(): JSX.Element {
       setHoveredAnchor(nearest)
     } else if (hoveredAnchor) {
       setHoveredAnchor(null)
-    }
-
-    if (movingLast) {
-      const point = { x: event.clientX, y: event.clientY }
-      const dx = point.x - movingLast.point.x
-      const dy = point.y - movingLast.point.y
-      setActions((currentActions) => {
-        if (!currentActions.length) {
-          return currentActions
-        }
-
-        const moved = [...currentActions.slice(0, -1), translateAction(movingLast.action, dx, dy)]
-        return syncConnectedArrows(moved)
-      })
-      return
     }
 
     if (draftAction) {
@@ -1259,14 +1597,21 @@ function CaptureOverlay(): JSX.Element {
       return
     }
 
-    if (movingLast) {
-      setMovingLast(null)
-      setStatus(t(language, 'elementMoved'))
+    if (elementDrag) {
+      const wasResize = elementDrag.mode === 'resize'
+      if (elementDrag.moved) {
+        setRedoStack([])
+      }
+      setElementDrag(null)
+      setHoveredAnchor(null)
+      setStatus(wasResize ? 'Elemento redimensionado.' : t(language, 'elementMoved'))
       return
     }
 
     if (draftAction) {
+      const createdId = draftAction.id
       setActions((currentActions) => [...currentActions, draftAction])
+      setSelectedActionId(createdId)
       setRedoStack([])
       setDraftAction(null)
       setStatus(t(language, 'annotationAdded'))
@@ -1304,6 +1649,9 @@ function CaptureOverlay(): JSX.Element {
       const lastAction = currentActions.at(-1)
       if (lastAction) {
         setRedoStack((currentRedoStack) => [...currentRedoStack, lastAction])
+        if (lastAction.id === selectedActionId) {
+          setSelectedActionId(null)
+        }
       }
       return currentActions.slice(0, -1)
     })
@@ -1329,6 +1677,7 @@ function CaptureOverlay(): JSX.Element {
     setActions([])
     setRedoStack([])
     setDraftAction(null)
+    setSelectedActionId(null)
     setPendingText(null)
     setMagnifierHover(null)
     setStatus(t(language, 'clearAllDone'))
@@ -1354,13 +1703,41 @@ function CaptureOverlay(): JSX.Element {
       return
     }
 
+    const trimmed = pendingText.value.trim()
+    if (pendingText.editingActionId) {
+      const editId = pendingText.editingActionId
+      setActions((currentActions) =>
+        syncConnectedArrows(
+          currentActions.map((item) => {
+            if (item.id !== editId) return item
+            if (item.tool === 'stamp') {
+              return { ...item, label: trimmed.toUpperCase() }
+            }
+            if (item.tool === 'text' || item.tool === 'bubble') {
+              return { ...item, text: trimmed }
+            }
+            return item
+          })
+        )
+      )
+      setSelectedActionId(editId)
+      setPendingText(null)
+      setStatus('Texto atualizado.')
+      return
+    }
+
+    if (pendingText.tool === 'stamp') {
+      setPendingText(null)
+      return
+    }
+
     const action: CaptureAction = {
       id: crypto.randomUUID(),
       tool: pendingText.tool,
       color,
       size: Math.max(16, size * 4),
       at: pendingText.at,
-      text: pendingText.value.trim(),
+      text: trimmed,
       bubbleStyle: pendingText.tool === 'bubble' ? bubbleStyle : undefined,
       backgroundMode: pendingText.tool === 'bubble' ? bubbleBackground : undefined,
       textBackground: pendingText.tool === 'text' ? textBackground : undefined,
@@ -1368,6 +1745,7 @@ function CaptureOverlay(): JSX.Element {
     }
 
     setActions((currentActions) => [...currentActions, action])
+    setSelectedActionId(action.id)
     setRedoStack([])
     setPendingText(null)
     setTool('move')
@@ -1993,10 +2371,17 @@ function CaptureOverlay(): JSX.Element {
   ])
 
   const renderedActions = magnifierPreviewAction ? [...visibleActions, magnifierPreviewAction] : visibleActions
+  const selectedBounds = selectedAction ? getActionBounds(selectedAction) : null
+  const selectedHandles = selectedAction ? getActionHandles(selectedAction) : []
   const overlayCursor =
-    tool === 'select' && selectedRect && selectionHoverHandle
-      ? cursorForResizeHandle(selectionHoverHandle)
-      : undefined
+    elementDrag
+      ? elementDrag.mode === 'move'
+        ? 'grabbing'
+        : 'nwse-resize'
+      : elementHoverCursor ??
+        (tool === 'select' && selectedRect && selectionHoverHandle
+          ? cursorForResizeHandle(selectionHoverHandle)
+          : undefined)
   const scrimRect = selectedRect ?? activeRect
   const isFullscreenSelected = fullscreenActive && selectedRect !== null
 
@@ -2005,6 +2390,7 @@ function CaptureOverlay(): JSX.Element {
       className={isFullscreenSelected ? 'capture-overlay fullscreen-captured' : 'capture-overlay'}
       style={overlayCursor ? { cursor: overlayCursor } : undefined}
       onMouseDown={onMouseDown}
+      onDoubleClick={onDoubleClick}
       onMouseMove={onMouseMove}
       onMouseUp={onMouseUp}
     >
@@ -2654,7 +3040,79 @@ function CaptureOverlay(): JSX.Element {
               />
             )
           })}
+          {selectedAction && selectedBounds && (
+            <g className="element-selection-group">
+              <rect
+                className="element-selection-box"
+                x={selectedBounds.x - 4}
+                y={selectedBounds.y - 4}
+                width={selectedBounds.width + 8}
+                height={selectedBounds.height + 8}
+                rx={6}
+              />
+              {selectedHandles.map((h) => (
+                <circle
+                  key={`handle-${h.id}`}
+                  className="element-handle-dot"
+                  data-element-handle={h.id}
+                  cx={h.x}
+                  cy={h.y}
+                  r={6.5}
+                />
+              ))}
+            </g>
+          )}
         </svg>
+      )}
+
+      {selectedRect && selectedAction && selectedBounds && !elementDrag && !pendingText && (
+        <div
+          className="element-quick-bar"
+          style={{
+            left: Math.max(12, Math.min(window.innerWidth - 260, selectedBounds.x)),
+            top: selectedBounds.y > 54 ? selectedBounds.y - 44 : Math.min(window.innerHeight - 56, selectedBounds.y + selectedBounds.height + 12)
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+          onMouseUp={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {(selectedAction.tool === 'text' || selectedAction.tool === 'bubble' || selectedAction.tool === 'stamp') && (
+            <button
+              type="button"
+              onClick={() => startEditActionText(selectedAction)}
+              title="Editar texto (duplo clique)"
+            >
+              <Pencil size={13} />
+              <span>Editar</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={duplicateSelectedAction}
+            title="Duplicar elemento"
+          >
+            <CopyPlus size={13} />
+            <span>Duplicar</span>
+          </button>
+          <button
+            type="button"
+            onClick={bringSelectedToFront}
+            title="Trazer para frente"
+          >
+            <Layers size={13} />
+            <span>Frente</span>
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={deleteSelectedAction}
+            title="Excluir elemento (Delete)"
+            aria-label="Excluir elemento"
+          >
+            <Trash2 size={13} />
+            <span>Excluir</span>
+          </button>
+        </div>
       )}
 
       {payload &&
@@ -2806,7 +3264,7 @@ function CaptureOverlay(): JSX.Element {
                         className={paletteName === palette ? 'active' : ''}
                         onClick={() => {
                           setPaletteName(palette)
-                          setColor(palettes[palette][0]!)
+                          applyColor(palettes[palette][0]!)
                         }}
                       >
                         {palette}
@@ -2819,12 +3277,12 @@ function CaptureOverlay(): JSX.Element {
                         key={item}
                         className={color.toLowerCase() === item.toLowerCase() ? 'active color-dot' : 'color-dot'}
                         style={{ background: item }}
-                        onClick={() => setColor(item)}
+                        onClick={() => applyColor(item)}
                         aria-label={`Cor ${item}`}
                       />
                     ))}
                     <label className="custom-color" title="Cor personalizada">
-                      <input type="color" value={color} onChange={(event) => setColor(event.currentTarget.value)} />
+                      <input type="color" value={color} onChange={(event) => applyColor(event.currentTarget.value)} />
                     </label>
                   </div>
                   {userPalettes.length > 0 && (
@@ -2840,7 +3298,7 @@ function CaptureOverlay(): JSX.Element {
                                 type="button"
                                 className={color.toLowerCase() === c.toLowerCase() ? 'active color-dot small' : 'color-dot small'}
                                 style={{ background: c }}
-                                onClick={() => setColor(c)}
+                                onClick={() => applyColor(c)}
                                 title={c}
                               />
                             ))}
@@ -2876,7 +3334,7 @@ function CaptureOverlay(): JSX.Element {
                           key={preset}
                           type="button"
                           className={size === preset ? 'thickness-dot-btn active' : 'thickness-dot-btn'}
-                          onClick={() => setSize(preset)}
+                          onClick={() => applySize(preset)}
                           title={`${preset}px`}
                         >
                           <i style={{ width: Math.min(18, preset + 2), height: Math.min(18, preset + 2) }} />
@@ -2889,7 +3347,7 @@ function CaptureOverlay(): JSX.Element {
                       min="1"
                       max="24"
                       value={size}
-                      onChange={(event) => setSize(Number(event.currentTarget.value))}
+                      onChange={(event) => applySize(Number(event.currentTarget.value))}
                     />
                   </div>
                 )}
@@ -2991,17 +3449,17 @@ function CaptureOverlay(): JSX.Element {
               stampTone={stampTone}
               stampSize={stampSize}
               allStampPresets={allStampPresets}
-              onSize={setSize}
-              onArrowStyle={setArrowStyle}
-              onFlipCurve={() => setCurveDirection((d) => (d === 1 ? -1 : 1))}
+              onSize={applySize}
+              onArrowStyle={applyArrowStyle}
+              onFlipCurve={applyFlipCurve}
               onAutoConnect={setAutoConnect}
-              onLineStyle={setLineStyle}
-              onStrokeShadow={setStrokeShadow}
-              onShapeFill={setShapeFill}
-              onRectCornerRadius={setRectCornerRadius}
+              onLineStyle={applyLineStyle}
+              onStrokeShadow={applyStrokeShadow}
+              onShapeFill={applyShapeFill}
+              onRectCornerRadius={applyRectCornerRadius}
               onHighlightMode={setHighlightMode}
-              onTextBackground={setTextBackground}
-              onNumStampStyle={setNumStampStyle}
+              onTextBackground={applyTextBackground}
+              onNumStampStyle={applyNumStampStyle}
               onResetNumStamp={() => setNextNumStamp(1)}
               onMagnifierMode={setMagnifierMode}
               onMagnifierWidth={setMagnifierWidth}
@@ -3009,8 +3467,8 @@ function CaptureOverlay(): JSX.Element {
               onMagnifierCornerRadius={setMagnifierCornerRadius}
               onMagnifierZoom={setMagnifierZoom}
               onPrivacyIntensity={updatePrivacyIntensity}
-              onBubbleStyle={setBubbleStyle}
-              onBubbleBackground={setBubbleBackground}
+              onBubbleStyle={applyBubbleStyle}
+              onBubbleBackground={applyBubbleBackground}
               onStampSelect={(tone, label) => {
                 setStampTone(tone)
                 setStampLabel(label)

@@ -1,6 +1,6 @@
 pkgname=gcpshot
-_debver=0.9.1
-pkgver=0.9.1
+_debver=0.9.2
+pkgver=0.9.2
 pkgrel=1
 pkgdesc='GCPShot - captura de tela, OCR embutido, Color Lab e estudio de imagem'
 arch=('x86_64')

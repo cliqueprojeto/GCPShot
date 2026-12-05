@@ -93,4 +93,78 @@ const releaseAssets = [
 ]
 assert.equal(updates.matchUpdateAsset(releaseAssets, 'android', 'arm64'), 'GCPShot-0.9.1-Android.apk')
 
-console.log('v0.9.1 themes, offline OCR, curved/mind-map arrows, magnetic auto-connectors and Android APK matching passed.')
+// 5. Direct element hit-testing, handles & resize (v0.9.2)
+const manip = moduleFrom('src/renderer/actionManipulation.ts', { './annotationRenderer': renderer })
+const hitBox = manip.hitTestActions({ x: 150, y: 130 }, [boxA, boxB, linkedArrow])
+assert.equal(hitBox?.id, 'node-a', 'Must hit boxA directly')
+const hitArrow = manip.hitTestActions({ x: 270, y: 180 }, [boxA, boxB, linkedArrow])
+assert.equal(hitArrow?.id, 'edge-1', 'Must hit curved mind-map arrow along its Bezier curve')
+assert.equal(manip.hitTestActions({ x: 12, y: 12 }, [boxA, boxB, linkedArrow]), null, 'Miss outside all elements must return null')
+
+const boxHandles = manip.getActionHandles(boxA)
+assert.equal(boxHandles.length, 4, 'Rect must expose 4 corner resize handles')
+assert.equal(manip.hitTestElementHandle({ x: 200, y: 160 }, boxA, 14), 'se')
+const resizedBoxA = manip.resizeActionByHandle(boxA, 'se', 40, 25, { x: 240, y: 185 })
+assert.equal(resizedBoxA.to.x, 240)
+assert.equal(resizedBoxA.to.y, 185)
+
+const resizedArrow = manip.resizeActionByHandle(linkedArrow, 'to', 10, 10, { x: 360, y: 245 })
+assert.equal(resizedArrow.to.x, 360)
+assert.equal(resizedArrow.to.y, 245)
+
+// 6. Full-page scrolling stitcher with sticky header/footer & exact overlap (v0.9.2)
+const stitcher = moduleFrom('src/shared/scrollStitch.ts')
+function makeSyntheticScrollFrames(width, height, stickyTop, stickyBottom, scrollStep, count) {
+  const virtualH = height + scrollStep * (count + 1)
+  const page = new Uint8ClampedArray(width * virtualH * 4)
+  for (let y = 0; y < virtualH; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      // Unique non-repeating gradient + stripe pattern per virtual row
+      page[i] = (y * 7 + x) % 256
+      page[i + 1] = ((y * 13) ^ (x * 3)) % 256
+      page[i + 2] = (y * 29 + 40) % 256
+      page[i + 3] = 255
+    }
+  }
+  const frames = []
+  for (let f = 0; f < count; f++) {
+    const buf = new Uint8ClampedArray(width * height * 4)
+    const offset = f * scrollStep
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const dst = (y * width + x) * 4
+        if (y < stickyTop) {
+          buf[dst] = 30; buf[dst + 1] = 34; buf[dst + 2] = 52; buf[dst + 3] = 255
+        } else if (y >= height - stickyBottom) {
+          buf[dst] = 18; buf[dst + 1] = 20; buf[dst + 2] = 30; buf[dst + 3] = 255
+        } else {
+          const srcY = offset + (y - stickyTop)
+          const src = (srcY * width + x) * 4
+          buf[dst] = page[src]; buf[dst + 1] = page[src + 1]; buf[dst + 2] = page[src + 2]; buf[dst + 3] = 255
+        }
+      }
+    }
+    frames.push({ width, height, data: buf })
+  }
+  return frames
+}
+
+const synthFrames = makeSyntheticScrollFrames(120, 200, 24, 16, 80, 3)
+const bands = stitcher.detectFixedBands(synthFrames[0], synthFrames[1])
+assert.equal(bands.fixedTop, 24, 'Must detect exact sticky header height')
+assert.equal(bands.fixedBottom, 16, 'Must detect exact sticky footer height')
+
+const overlap = stitcher.findVerticalOverlap(synthFrames[0], synthFrames[1], bands)
+assert.equal(overlap.reachedEnd, false)
+assert.equal(overlap.deltaY, 80, 'Must recover exact pixel scroll delta')
+
+const endCheck = stitcher.findVerticalOverlap(synthFrames[2], synthFrames[2], bands)
+assert.equal(endCheck.reachedEnd, true, 'Identical consecutive frame must signal end of page')
+
+const stitched = stitcher.stitchRgbaFrames([...synthFrames, synthFrames[2]])
+assert.equal(stitched.width, 120)
+assert.equal(stitched.height, 200 + 80 * 2, 'Stitched height must equal base + 2*step (stopping at duplicate end frame)')
+
+console.log('v0.9.2 themes, offline OCR, curved/mind-map arrows, direct element manipulation, scrolling stitcher and Android APK matching passed.')
+

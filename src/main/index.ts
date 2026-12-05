@@ -32,6 +32,7 @@ import { disposeOcrWorker, recognizeImageText, recognizeWordsForPdf } from './oc
 import type { OcrRequest } from '../shared/ocr'
 import { getThemeById } from '../shared/themes'
 import { brokenOnPlatform, canonicalShortcut, globalShortcutKeys, shortcutCandidates, shortcutIdentity, validGlobalShortcut, type GlobalShortcutKey, type ShortcutInfo } from '../shared/shortcuts'
+import { runScrollingCapture } from './scrollCapture'
 
 type MainView = 'home' | 'studio' | 'colors' | 'palettes'
 
@@ -61,7 +62,7 @@ let shortcutQueue: Promise<unknown> = Promise.resolve()
 const SHORTCUT_SCHEME = 2
 /** KDE Plasma on Wayland: shortcuts go straight to kglobalaccel (the Chromium portal loses its session there). */
 const kdeKeys = process.platform === 'linux' && isWaylandSession && detectDesktop() === 'kde' ? new KdeShortcuts(linuxHelperPath()) : null
-const shortcutLabels: Record<string, string> = { captureShortcut: 'Capturar regiao', fullscreenShortcut: 'Capturar tela inteira', studioShortcut: 'Abrir o Estudio', liveColorShortcut: 'Live Color', printScreen: 'Print Screen - capturar regiao' }
+const shortcutLabels: Record<string, string> = { captureShortcut: 'Capturar regiao', fullscreenShortcut: 'Capturar tela inteira', scrollCaptureShortcut: 'Capturar pagina inteira (Rolagem)', studioShortcut: 'Abrir o Estudio', liveColorShortcut: 'Live Color', printScreen: 'Print Screen - capturar regiao' }
 async function kdeBackend(): Promise<KdeShortcuts | null> { return kdeKeys && (await kdeKeys.start()) ? kdeKeys : null }
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL)
@@ -572,6 +573,7 @@ function createTray(): void {
     Menu.buildFromTemplate([
       { label: 'Capturar região', icon: trayMenuIcon('region'), click: () => afterTrayMenu(() => beginCapture('region')) },
       { label: 'Capturar tela inteira', icon: trayMenuIcon('fullscreen'), click: () => afterTrayMenu(() => beginCapture('fullscreen')) },
+      { label: 'Capturar página inteira (Rolagem)', icon: trayMenuIcon('fullscreen'), accelerator: settings.scrollCaptureShortcut, registerAccelerator: false, click: () => afterTrayMenu(() => beginCapture('scroll')) },
       { label: 'Capturar texto (OCR)', icon: trayMenuIcon('ocr'), click: () => afterTrayMenu(() => beginCapture('ocr')) },
       { type: 'separator' },
       { label: 'Abrir o Estúdio', icon: trayMenuIcon('studio'), click: openStudioWindow },
@@ -770,7 +772,73 @@ function openOverlayWindow(
   return { ok: true }
 }
 
+let scrollingCaptureActive = false
+
+async function captureActiveDisplayFrame(): Promise<Electron.NativeImage | null> {
+  if (isWaylandSession) {
+    const shot = await silentLinuxScreenshot()
+    if (shot) return shot.image
+  }
+  const cursorPt = screen.getCursorScreenPoint()
+  const display = screen.getDisplayNearestPoint(cursorPt) ?? screen.getPrimaryDisplay()
+  const thumbnailSize = {
+    width: Math.max(1, Math.round(display.size.width * display.scaleFactor)),
+    height: Math.max(1, Math.round(display.size.height * display.scaleFactor))
+  }
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize })
+  if (!sources.length) return null
+  const matched =
+    sources.find((candidate) => candidate.display_id === String(display.id)) ??
+    sources[0]
+  return matched && !matched.thumbnail.isEmpty() ? matched.thumbnail : null
+}
+
+async function beginScrollingCapture(): Promise<CaptureResult> {
+  if (scrollingCaptureActive) {
+    return { ok: false, error: 'Já existe uma captura com rolagem em andamento.' }
+  }
+  scrollingCaptureActive = true
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.hide()
+    }
+    // Wait briefly so the target browser/app window regains focus cleanly
+    await new Promise((resolve) => setTimeout(resolve, 420))
+
+    const outcome = await runScrollingCapture({
+      captureFrame: captureActiveDisplayFrame,
+      maxFrames: 14,
+      settleMs: 520
+    })
+
+    if (!outcome.ok || !outcome.image || outcome.image.isEmpty()) {
+      return { ok: false, error: outcome.error ?? 'Não foi possível concluir a captura com rolagem.' }
+    }
+
+    await rememberCapture(outcome.image)
+    if (settings.autoCopyAfterCapture) {
+      clipboard.writeImage(outcome.image)
+    }
+    const { width, height } = outcome.image.getSize()
+    notify(
+      'Captura de Página Inteira',
+      outcome.framesCaptured > 1
+        ? `Costura perfeita concluída (${outcome.framesCaptured} quadros · ${width}×${height}px)! Aberto no Estúdio.`
+        : `Captura concluída (${width}×${height}px). Aberto no Estúdio.`
+    )
+    openStudioWindow()
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Erro na captura com rolagem.' }
+  } finally {
+    scrollingCaptureActive = false
+  }
+}
+
 async function beginCapture(mode: CaptureMode = 'region', autoCopy = false): Promise<CaptureResult> {
+  if (mode === 'scroll') {
+    return beginScrollingCapture()
+  }
   return beginOverlay(mode, 'capture', autoCopy)
 }
 
@@ -1324,8 +1392,11 @@ async function registerShortcutsNow(next: AppSettings, recover: boolean): Promis
   const kde = await kdeBackend()
   await unregisterGlobalShortcuts()
   const handlers: Record<GlobalShortcutKey, () => void> = {
-    captureShortcut: () => { void beginCapture('region') }, fullscreenShortcut: () => { void beginCapture('fullscreen') },
-    studioShortcut: openStudioWindow, liveColorShortcut: () => { void beginLiveColor().then((result) => { if (result.error) notify('Live Color', result.error) }) }
+    captureShortcut: () => { void beginCapture('region') },
+    fullscreenShortcut: () => { void beginCapture('fullscreen') },
+    scrollCaptureShortcut: () => { void beginCapture('scroll') },
+    studioShortcut: openStudioWindow,
+    liveColorShortcut: () => { void beginLiveColor().then((result) => { if (result.error) notify('Live Color', result.error) }) }
   }
   const bind = async (action: string, value: string, handler: () => void): Promise<boolean> => {
     if (kde) return kde.bind(action, value, shortcutLabels[action] ?? action, handler)

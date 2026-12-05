@@ -10,6 +10,16 @@ import org.json.JSONObject
 import java.io.File
 
 enum class HardwareShortcutMode(val id: String, val title: String, val subtitle: String) {
+    VOLUME_DOWN_POWER(
+        "vol_down_power",
+        "Volume - + Liga/Desliga (Captura direta)",
+        "Usa o atalho clássico do aparelho e abre automaticamente no editor do GCPShot"
+    ),
+    VOLUME_UP_POWER(
+        "vol_up_power",
+        "Volume + + Liga/Desliga",
+        "Pressione Volume + junto ao botão Liga/Desliga para capturar sem diálogos"
+    ),
     VOLUME_BOTH(
         "volume_both",
         "Volume + e Volume - juntos",
@@ -18,22 +28,65 @@ enum class HardwareShortcutMode(val id: String, val title: String, val subtitle:
     LONG_VOLUME_DOWN(
         "long_vol_down",
         "Segurar Volume - (0,6s)",
-        "Segure o botão de diminuir volume para abrir a captura com anotações"
+        "Segure o botão de diminuir volume para capturar e anotar na hora"
     ),
     DOUBLE_VOLUME_UP(
         "double_vol_up",
         "Duplo toque em Volume +",
         "Pressione Volume + duas vezes rapidamente para capturar"
     ),
+    TRIPLE_VOLUME_DOWN(
+        "triple_vol_down",
+        "Triplo toque em Volume -",
+        "Pressione Volume - três vezes rapidamente para capturar"
+    ),
     DISABLED(
         "disabled",
         "Desativado",
-        "Use apenas o botão flutuante, bloco rápido ou gestos"
+        "Use apenas o botão flutuante, bloco rápido ou gestos multitoque"
     );
 
     companion object {
         fun fromId(id: String?): HardwareShortcutMode =
             entries.firstOrNull { it.id == id } ?: VOLUME_BOTH
+    }
+}
+
+enum class TouchGestureMode(val id: String, val title: String, val subtitle: String) {
+    SWIPE_DOWN_3_FINGERS(
+        "swipe_down_3",
+        "Deslizar para baixo com 3 dedos",
+        "Deslize 3 dedos do topo para baixo para disparar a captura instantânea"
+    ),
+    SWIPE_DOWN_2_FINGERS(
+        "swipe_down_2",
+        "Deslizar para baixo com 2 dedos",
+        "Deslize 2 dedos do topo para baixo para capturar rapidamente"
+    ),
+    SWIPE_DOWN_4_FINGERS(
+        "swipe_down_4",
+        "Deslizar para baixo com 4 dedos",
+        "Deslize 4 dedos para baixo na tela para capturar sem interferir em apps"
+    ),
+    HOLD_4_FINGERS(
+        "hold_4_fingers",
+        "Pousar 4 dedos na tela",
+        "Encoste 4 dedos simultaneamente na parte superior da tela por 0,3s"
+    ),
+    EDGE_SWIPE_IN(
+        "edge_swipe_in",
+        "Deslizar da borda lateral",
+        "Puxe a alça discreta da borda direita para dentro para capturar"
+    ),
+    DISABLED(
+        "disabled",
+        "Desativado",
+        "Nenhum gesto multitoque de tela ativo"
+    );
+
+    companion object {
+        fun fromId(id: String?): TouchGestureMode =
+            entries.firstOrNull { it.id == id } ?: DISABLED
     }
 }
 
@@ -46,7 +99,9 @@ data class SavedPalette(
 data class AppSettingsState(
     val themeId: String = "obsidian-violet",
     val shortcutMode: HardwareShortcutMode = HardwareShortcutMode.VOLUME_BOTH,
+    val touchGestureMode: TouchGestureMode = TouchGestureMode.DISABLED,
     val floatingBubbleEnabled: Boolean = false,
+    val edgeNavGesturesEnabled: Boolean = false,
     val shakeToCaptureEnabled: Boolean = false,
     val interceptSystemScreenshots: Boolean = true,
     val autoCopyOcr: Boolean = true,
@@ -67,7 +122,9 @@ class AppPreferences(context: Context) {
     private fun loadSettings(): AppSettingsState = AppSettingsState(
         themeId = prefs.getString(KEY_THEME, "obsidian-violet") ?: "obsidian-violet",
         shortcutMode = HardwareShortcutMode.fromId(prefs.getString(KEY_SHORTCUT_MODE, HardwareShortcutMode.VOLUME_BOTH.id)),
+        touchGestureMode = TouchGestureMode.fromId(prefs.getString(KEY_TOUCH_GESTURE_MODE, TouchGestureMode.DISABLED.id)),
         floatingBubbleEnabled = prefs.getBoolean(KEY_FLOATING_BUBBLE, false),
+        edgeNavGesturesEnabled = prefs.getBoolean(KEY_EDGE_NAV_GESTURES, false),
         shakeToCaptureEnabled = prefs.getBoolean(KEY_SHAKE_CAPTURE, false),
         interceptSystemScreenshots = prefs.getBoolean(KEY_INTERCEPT_SCREENSHOTS, true),
         autoCopyOcr = prefs.getBoolean(KEY_AUTO_COPY_OCR, true),
@@ -80,7 +137,9 @@ class AppPreferences(context: Context) {
         prefs.edit()
             .putString(KEY_THEME, next.themeId)
             .putString(KEY_SHORTCUT_MODE, next.shortcutMode.id)
+            .putString(KEY_TOUCH_GESTURE_MODE, next.touchGestureMode.id)
             .putBoolean(KEY_FLOATING_BUBBLE, next.floatingBubbleEnabled)
+            .putBoolean(KEY_EDGE_NAV_GESTURES, next.edgeNavGesturesEnabled)
             .putBoolean(KEY_SHAKE_CAPTURE, next.shakeToCaptureEnabled)
             .putBoolean(KEY_INTERCEPT_SCREENSHOTS, next.interceptSystemScreenshots)
             .putBoolean(KEY_AUTO_COPY_OCR, next.autoCopyOcr)
@@ -163,7 +222,9 @@ class AppPreferences(context: Context) {
     companion object {
         private const val KEY_THEME = "theme_id"
         private const val KEY_SHORTCUT_MODE = "shortcut_mode"
+        private const val KEY_TOUCH_GESTURE_MODE = "touch_gesture_mode"
         private const val KEY_FLOATING_BUBBLE = "floating_bubble"
+        private const val KEY_EDGE_NAV_GESTURES = "edge_nav_gestures"
         private const val KEY_SHAKE_CAPTURE = "shake_capture"
         private const val KEY_INTERCEPT_SCREENSHOTS = "intercept_screenshots"
         private const val KEY_AUTO_COPY_OCR = "auto_copy_ocr"

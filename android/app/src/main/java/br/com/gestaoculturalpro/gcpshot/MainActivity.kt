@@ -88,6 +88,7 @@ import br.com.gestaoculturalpro.gcpshot.capture.FloatingCaptureService
 import br.com.gestaoculturalpro.gcpshot.data.AppPreferences
 import br.com.gestaoculturalpro.gcpshot.ui.ColorLabScreen
 import br.com.gestaoculturalpro.gcpshot.ui.EditorScreen
+import br.com.gestaoculturalpro.gcpshot.ui.LiveColorPickerScreen
 import br.com.gestaoculturalpro.gcpshot.ui.SettingsAndPermissionsScreen
 import br.com.gestaoculturalpro.gcpshot.ui.StudioScreen
 import br.com.gestaoculturalpro.gcpshot.ui.SupportDialog
@@ -95,12 +96,16 @@ import br.com.gestaoculturalpro.gcpshot.ui.theme.GcpShotTheme
 import br.com.gestaoculturalpro.gcpshot.ui.theme.LocalGcpColors
 import br.com.gestaoculturalpro.gcpshot.update.AndroidUpdateInfo
 import br.com.gestaoculturalpro.gcpshot.update.GitHubUpdater
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val pendingCaptureFile = mutableStateOf<File?>(null)
     private val pendingAutoOcr = mutableStateOf(false)
+    private val pendingColorPick = mutableStateOf(false)
+    private val pendingCaptureToken = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,9 +122,12 @@ class MainActivity : ComponentActivity() {
                     preferences = preferences,
                     incomingEditorFile = pendingCaptureFile.value,
                     incomingAutoOcr = pendingAutoOcr.value,
+                    incomingColorPick = pendingColorPick.value,
+                    incomingEditorToken = pendingCaptureToken.intValue,
                     onConsumeIncomingEditor = {
                         pendingCaptureFile.value = null
                         pendingAutoOcr.value = false
+                        pendingColorPick.value = false
                     }
                 )
             }
@@ -132,6 +140,36 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    private fun extractSharedImageUri(intent: Intent): Uri? {
+        @Suppress("DEPRECATION")
+        val streamUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        if (streamUri != null) return streamUri
+
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            @Suppress("DEPRECATION")
+            val list: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+            }
+            list?.firstOrNull()?.let { return it }
+        }
+
+        intent.data?.let { return it }
+
+        val clip = intent.clipData
+        if (clip != null && clip.itemCount > 0) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { return it }
+            }
+        }
+        return null
+    }
+
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         val path = intent.getStringExtra(CaptureCoordinator.EXTRA_IMAGE_PATH)
@@ -140,21 +178,25 @@ class MainActivity : ComponentActivity() {
             if (file.exists()) {
                 pendingCaptureFile.value = file
                 pendingAutoOcr.value = intent.getBooleanExtra(CaptureCoordinator.EXTRA_AUTO_OCR, false)
+                pendingColorPick.value = intent.getBooleanExtra(CaptureCoordinator.EXTRA_COLOR_PICK, false)
+                pendingCaptureToken.intValue += 1
                 return
             }
         }
 
-        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_EDIT) {
-            @Suppress("DEPRECATION")
-            val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) ?: intent.data
-            } else {
-                intent.getParcelableExtra(Intent.EXTRA_STREAM) ?: intent.data
-            }
+        val action = intent.action
+        if (action == Intent.ACTION_SEND ||
+            action == Intent.ACTION_SEND_MULTIPLE ||
+            action == Intent.ACTION_EDIT ||
+            action == Intent.ACTION_VIEW
+        ) {
+            val uri = extractSharedImageUri(intent)
             if (uri != null) {
                 CaptureCoordinator.copyUriToInternalFile(this, uri)?.let { copied ->
                     pendingCaptureFile.value = copied
                     pendingAutoOcr.value = false
+                    pendingColorPick.value = false
+                    pendingCaptureToken.intValue += 1
                 }
             }
         }
@@ -167,6 +209,8 @@ private fun GcpShotRootApp(
     preferences: AppPreferences,
     incomingEditorFile: File?,
     incomingAutoOcr: Boolean,
+    incomingColorPick: Boolean,
+    incomingEditorToken: Int,
     onConsumeIncomingEditor: () -> Unit
 ) {
     val context = LocalContext.current
@@ -179,6 +223,8 @@ private fun GcpShotRootApp(
     var currentTab by remember { mutableIntStateOf(0) } // 0=Home, 1=Studio, 2=Colors, 3=Settings
     var editorFile by remember { mutableStateOf<File?>(null) }
     var editorAutoOcr by remember { mutableStateOf(false) }
+    var liveColorFile by remember { mutableStateOf<File?>(null) }
+    var pickedColorHex by remember { mutableStateOf<String?>(null) }
     var studioFile by remember { mutableStateOf<File?>(null) }
     var captures by remember { mutableStateOf(preferences.listCaptures()) }
     var showSupport by remember { mutableStateOf(false) }
@@ -194,11 +240,13 @@ private fun GcpShotRootApp(
         if (uri != null) {
             CaptureCoordinator.copyUriToInternalFile(context, uri)?.let { copied ->
                 captures = preferences.listCaptures()
-                if (currentTab == 1) {
-                    studioFile = copied
-                } else {
-                    editorFile = copied
-                    editorAutoOcr = false
+                when (currentTab) {
+                    1 -> studioFile = copied
+                    2 -> liveColorFile = copied
+                    else -> {
+                        editorFile = copied
+                        editorAutoOcr = false
+                    }
                 }
             }
         }
@@ -246,11 +294,17 @@ private fun GcpShotRootApp(
         }
     }
 
-    LaunchedEffect(incomingEditorFile) {
+    LaunchedEffect(incomingEditorToken, incomingEditorFile, incomingColorPick) {
         if (incomingEditorFile != null) {
             captures = preferences.listCaptures()
-            editorFile = incomingEditorFile
-            editorAutoOcr = incomingAutoOcr
+            if (incomingColorPick) {
+                liveColorFile = incomingEditorFile
+                editorFile = null
+            } else {
+                editorFile = incomingEditorFile
+                editorAutoOcr = incomingAutoOcr
+                liveColorFile = null
+            }
             onConsumeIncomingEditor()
         }
     }
@@ -259,6 +313,20 @@ private fun GcpShotRootApp(
         if (settings.autoCheckUpdates) {
             checkUpdatesNow(silent = true)
         }
+    }
+
+    // Full-screen Live Color Eyedropper mode
+    liveColorFile?.let { file ->
+        LiveColorPickerScreen(
+            imageFile = file,
+            onBack = { liveColorFile = null },
+            onColorConfirmed = { hex ->
+                pickedColorHex = hex
+                liveColorFile = null
+                currentTab = 2
+            }
+        )
+        return
     }
 
     // Full-screen Annotation Editor mode when a capture is active
@@ -388,13 +456,50 @@ private fun GcpShotRootApp(
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        var totalEdgeSwipe by remember { mutableFloatStateOf(0f) }
+        var swipeStartedNearEdge by remember { mutableStateOf(false) }
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .pointerInput(currentTab) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            totalEdgeSwipe = 0f
+                            val edgeBand = size.width * 0.14f
+                            swipeStartedNearEdge = offset.x <= edgeBand || offset.x >= size.width - edgeBand
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            if (swipeStartedNearEdge) totalEdgeSwipe += dragAmount
+                        },
+                        onDragEnd = {
+                            if (swipeStartedNearEdge) {
+                                if (totalEdgeSwipe > 80f && currentTab > 0) {
+                                    currentTab -= 1
+                                } else if (totalEdgeSwipe < -80f && currentTab < 3) {
+                                    currentTab += 1
+                                }
+                            }
+                            totalEdgeSwipe = 0f
+                            swipeStartedNearEdge = false
+                        }
+                    )
+                }
+        ) {
             when (currentTab) {
                 0 -> HomeDashboard(
                     captures = captures,
                     availableUpdate = availableUpdate,
+                    directCaptureReady = br.com.gestaoculturalpro.gcpshot.capture.GcpShotAccessibilityService.instance != null,
                     onCaptureScreen = { CaptureCoordinator.triggerCapture(context, autoOcr = false) },
+                    onCaptureScrolling = { CaptureCoordinator.triggerScrollingCapture(context) },
                     onCaptureOcr = { CaptureCoordinator.triggerCapture(context, autoOcr = true) },
+                    onEnableDirectCapture = {
+                        context.startActivity(
+                            Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    },
                     onImportImage = { galleryPicker.launch("image/*") },
                     onOpenStudio = { currentTab = 1 },
                     onOpenColors = { currentTab = 2 },
@@ -420,6 +525,10 @@ private fun GcpShotRootApp(
 
                 2 -> ColorLabScreen(
                     palettes = palettes,
+                    pickedHex = pickedColorHex,
+                    onConsumePickedHex = { pickedColorHex = null },
+                    onStartLiveColorScreen = { CaptureCoordinator.triggerLiveColor(context) },
+                    onPickColorFromGallery = { galleryPicker.launch("image/*") },
                     onSavePalette = { name, cols -> preferences.savePalette(name, cols) },
                     onDeletePalette = { id -> preferences.deletePalette(id) }
                 )
@@ -449,8 +558,11 @@ private fun GcpShotRootApp(
 private fun HomeDashboard(
     captures: List<File>,
     availableUpdate: AndroidUpdateInfo?,
+    directCaptureReady: Boolean,
     onCaptureScreen: () -> Unit,
+    onCaptureScrolling: () -> Unit,
     onCaptureOcr: () -> Unit,
+    onEnableDirectCapture: () -> Unit,
     onImportImage: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenColors: () -> Unit,
@@ -496,6 +608,35 @@ private fun HomeDashboard(
             }
         }
 
+        // Zero-dialog direct capture tip when Accessibility Service is not yet enabled
+        if (!directCaptureReady) {
+            Surface(
+                color = gcp.spec.accent.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, gcp.spec.accent.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Captura instantânea sem diálogo", fontWeight = FontWeight.Bold, color = gcp.spec.textPrimary, fontSize = 13.sp)
+                        Text("Ative GCPShot em Acessibilidade para capturar em 1 toque sem popup do Android e usar Rolagem.", fontSize = 11.5.sp, color = gcp.spec.textSecondary)
+                    }
+                    Button(
+                        onClick = onEnableDirectCapture,
+                        colors = ButtonDefaults.buttonColors(containerColor = gcp.spec.accent),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Ativar", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
         // Hero Banner Card
         Box(
             modifier = Modifier
@@ -517,22 +658,22 @@ private fun HomeDashboard(
                     letterSpacing = 1.sp
                 )
                 Text(
-                    text = "Capture, anote com precisão e extraia textos offline.",
+                    text = "Capture, role páginas inteiras e extraia textos offline.",
                     color = Color.White,
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 25.sp
+                    lineHeight = 24.sp
                 )
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onCaptureScreen,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF151725)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.Screenshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Capturar tela", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Capturar tela", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                     Button(
                         onClick = onCaptureOcr,
@@ -540,9 +681,19 @@ private fun HomeDashboard(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Capturar OCR", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(5.dp))
+                        Text("OCR", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
+                }
+                Button(
+                    onClick = onCaptureScrolling,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x30000000), contentColor = Color.White),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Página Inteira (Rolagem + Costura)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         }
@@ -561,7 +712,7 @@ private fun HomeDashboard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.AutoFixHigh,
                 title = "Estúdio",
-                subtitle = "Molduras e 12 filtros",
+                subtitle = "Molduras, Rolagem e filtros",
                 tint = gcp.spec.accentSecondary,
                 onClick = onOpenStudio
             )
@@ -579,8 +730,8 @@ private fun HomeDashboard(
             QuickActionCard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.Settings,
-                title = "Atalhos & Permissões",
-                subtitle = "Botões físicos e bolha",
+                title = "Atalhos & Gestos",
+                subtitle = "Volume+Power, 2/3/4 dedos",
                 tint = Color(0xFFF59E0B),
                 onClick = onOpenSettings
             )

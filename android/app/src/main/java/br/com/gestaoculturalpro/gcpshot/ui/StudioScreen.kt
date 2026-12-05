@@ -133,7 +133,10 @@ fun StudioScreen(
                     color = gcp.spec.textPrimary
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(onClick = { CaptureCoordinator.triggerScrollingCapture(context) }) {
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Capturar página inteira (Rolagem)", tint = gcp.spec.accent)
+                }
                 IconButton(onClick = onPickFromGallery) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Importar da Galeria", tint = gcp.spec.textPrimary)
                 }

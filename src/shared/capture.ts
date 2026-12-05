@@ -51,7 +51,7 @@ export type CaptureResult = {
   error?: string
 }
 
-export type CaptureMode = 'region' | 'fullscreen' | 'ocr'
+export type CaptureMode = 'region' | 'fullscreen' | 'ocr' | 'scroll'
 export type RecordMode = 'region' | 'fullscreen'
 
 export type ArrowStyle = 'gcp-pro' | 'curved' | 's-curve' | 'elbow' | 'classic' | 'stealth' | 'wide' | 'double' | 'open'
@@ -149,6 +149,7 @@ export type AppSettings = {
   captureCursor: boolean
   captureShortcut: string
   fullscreenShortcut: string
+  scrollCaptureShortcut: string
   studioShortcut: string
   liveColorShortcut: string
   recordRegionShortcut: string
@@ -205,6 +206,7 @@ export type SettingsShortcutKey = keyof Pick<
   AppSettings,
   | 'captureShortcut'
   | 'fullscreenShortcut'
+  | 'scrollCaptureShortcut'
   | 'studioShortcut'
   | 'liveColorShortcut'
   | 'recordRegionShortcut'
@@ -246,6 +248,7 @@ export const defaultAppSettings: AppSettings = {
   captureCursor: false,
   captureShortcut: 'Alt+Shift+S',
   fullscreenShortcut: 'Alt+Shift+F',
+  scrollCaptureShortcut: 'Alt+Shift+L',
   studioShortcut: 'Alt+Shift+E',
   liveColorShortcut: 'Ctrl+Shift+C',
   recordRegionShortcut: 'Alt+Shift+R',

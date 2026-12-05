@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Images, Layers, LayoutGrid, SlidersHorizontal, Upload } from 'lucide-react'
+import { FileText, Images, Layers, LayoutGrid, ScrollText, SlidersHorizontal, Upload } from 'lucide-react'
 import type { AppSettings } from '../shared/capture'
 import type { AppLanguage, TranslationKey } from '../shared/i18n'
 import { t } from '../shared/i18n'
@@ -258,7 +258,7 @@ function StudioVideoThumb({ item, active, onSelect, onRemove, onDragStart }: {
   )
 }
 
-function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, 'settings'>): JSX.Element {
+function StudioContent({ language, settings, onBack, onOpenSettings }: StudioProps): JSX.Element {
   const [library, setLibrary] = useState<StudioImage[]>(() => loadStudioLibrary())
   const [videoLibrary, setVideoLibrary] = useState<StudioVideo[]>(() => loadStudioVideos())
   const [mode, setMode] = useState<StudioMode>('edit')
@@ -1026,6 +1026,14 @@ function StudioContent({ language, onBack, onOpenSettings }: Omit<StudioProps, '
           </div>
 
           <div className="nav-actions">
+            <button
+              type="button"
+              className="ghost-button"
+              title={`Capturar página inteira rolando com costura automática (${settings.scrollCaptureShortcut})`}
+              onClick={() => void window.gcpshot.beginCapture('scroll')}
+            >
+              <ScrollText size={14} /> Página Inteira
+            </button>
             <button type="button" className="ghost-button" onClick={onOpenSettings}>
               {t(language, 'settings')}
             </button>
@@ -1700,7 +1708,7 @@ export function Studio(props: StudioProps): JSX.Element {
         </main>
       }
     >
-      <StudioContent language={props.language} onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
+      <StudioContent language={props.language} settings={props.settings} onBack={props.onBack} onOpenSettings={props.onOpenSettings} />
     </StudioErrorBoundary>
   )
 }
