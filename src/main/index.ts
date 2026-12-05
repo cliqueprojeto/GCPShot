@@ -1458,10 +1458,39 @@ function scheduleAutomaticUpdateCheck(): void {
   }, 3600_000)
 }
 
+async function refreshLinuxIconCacheIfNeeded(): Promise<void> {
+  if (process.platform !== 'linux' || isDev) return
+  const stampFile = join(app.getPath('userData'), 'icon-cache-version.txt')
+  const prev = await readFile(stampFile, 'utf8').catch(() => '')
+  if (prev.trim() === app.getVersion()) return
+  await writeFile(stampFile, app.getVersion(), 'utf8').catch(() => {})
+
+  // KDE Plasma / BigLinux caches launcher icons per user in ~/.cache/icon-cache.kcache.
+  const kdeIconCache = join(app.getPath('home'), '.cache', 'icon-cache.kcache')
+  try {
+    if (existsSync(kdeIconCache)) unlinkSync(kdeIconCache)
+  } catch {
+    // Ignore permission or busy cache errors.
+  }
+  for (const cmd of ['kbuildsycoca6', 'kbuildsycoca5']) {
+    try {
+      const child = spawn(cmd, ['--noincremental'], { stdio: 'ignore', detached: true })
+      child.on('error', () => {})
+      child.unref()
+      break
+    } catch {
+      // Command not available on non-KDE desktops.
+    }
+  }
+}
+
 app.whenReady().then(async () => {
   if (!ownsInstance) return
   if (process.platform === 'darwin') app.dock?.setIcon(getAppIcon())
-  if (process.platform === 'linux') desktopShortcuts = await readDesktopShortcuts().catch(() => desktopShortcuts)
+  if (process.platform === 'linux') {
+    void refreshLinuxIconCacheIfNeeded()
+    desktopShortcuts = await readDesktopShortcuts().catch(() => desktopShortcuts)
+  }
   // Chromium's portal left stale, never-firing entries under the "gcpshot" component on Plasma; GCPShot now owns "gcpshotkeys".
   if (kdeKeys) await kdeKeys.purge('gcpshot').catch(() => 0)
   settings = await loadSettings()

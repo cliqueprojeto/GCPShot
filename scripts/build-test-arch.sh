@@ -10,6 +10,7 @@ test -f "$deb"
 debver=$(basename "$deb" | sed -E 's/^GCPShot-(.+)-Linux-amd64\.deb$/\1/')
 sha=$(sha256sum "$deb" | cut -d' ' -f1)
 install -m 644 -o builder -g builder /work/packaging/arch/PKGBUILD /tmp/gcpshot-build/PKGBUILD
+install -m 644 -o builder -g builder /work/packaging/arch/gcpshot.install /tmp/gcpshot-build/gcpshot.install
 sed -i -E "s/^_debver=.*/_debver=${debver}/; s/^pkgver=.*/pkgver=${debver//-/_}/; s/^sha256sums=.*/sha256sums=('${sha}')/" /tmp/gcpshot-build/PKGBUILD
 install -m 644 -o builder -g builder "$deb" /tmp/gcpshot-build/
 runuser -u builder -- bash -c 'cd /tmp/gcpshot-build && makepkg --noconfirm'

@@ -4,7 +4,7 @@
 
 # GCPShot
 
-**Capture. Extraia. Crie. Compartilhe. Captura de tela premium com anotações estilo Snagit, OCR offline embutido com PDF pesquisável, Estúdio de Imagem redesenhado, 8 temas claros e escuros, Color Lab e aplicativo nativo para Android.**
+**Capture. Extraia. Crie. Compartilhe. Captura de tela premium com setas curvas e conectores para mapas mentais, OCR offline embutido com PDF pesquisável, Estúdio de Imagem redesenhado, 8 temas claros e escuros, Color Lab e aplicativo nativo para Android.**
 
 Livre · Gratuito · Sem anúncios · Windows, macOS, Linux e Android · Português, English e Español
 
@@ -28,12 +28,12 @@ Livre · Gratuito · Sem anúncios · Windows, macOS, Linux e Android · Portugu
 
 O **GCPShot** faz parte da série de aplicativos **GCP** da [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br). Ele reúne em um único espaço criativo — no computador e no celular:
 
-- **Captura e anotações estilo Snagit**: região, tela inteira limpa (sem bordas de recorte) ou **Captura OCR**, com setas cônicas estilo Snagit (borda branca e sombra), marca-texto, formas com preenchimento, balões, carimbos, numeração automática, lupa, desfoque/pixelização e régua calibrada.
+- **Captura, setas curvas e Mapas Mentais com prints**: região, tela inteira limpa (sem bordas de recorte) ou **Captura OCR**, com 9 estilos de setas (*GCP Pro*, *Curva*, *Mapa Mental*, *Conector 90°*, *Clássica*, *Stealth*, *Bloco*, *Dupla* e *Aberta*), **conectores automáticos magnéticos** entre formas, controle fino de espessura (`1–24px`), sub-barras que recolhem automaticamente ao clicar fora ou pressionar `Esc`, marca-texto, formas com preenchimento, balões, carimbos, numeração automática, lupa, desfoque/pixelização e régua calibrada.
 - **OCR offline embutido + PDF pesquisável**: escaneia textos com feixe visual animado na tela, **copia automaticamente para a área de transferência** (pronto para colar em qualquer app) priorizando o idioma da interface, e permite **exportar capturas em PDF pesquisável** visualmente idênticas.
 - **Estúdio de imagem redesenhado**: layout unificado em 3 colunas com **Moldura / Beautify** (gradientes, margem e cantos arredondados), **12 filtros**, luz e cor, comparar Antes/Depois, recorte, redimensionar, colagens, camadas, OCR e exportação em PNG/JPEG/WebP/PDF (OCR).
 - **8 temas claros e escuros**: alterne instantaneamente pela barra superior ou em **Configurações → Aparência**.
 - **Color Lab, Live Color e Paletas**: HEX/RGB/HSL, contraste WCAG AA/AAA, harmonias, conta-gotas com lupa em tempo real e exportação JSON/CSS.
-- **Aplicativo nativo para Android**: captura integrada ao sistema (botão flutuante, bloco rápido, atalhos nos botões de volume, agitar o celular e interceptação de prints padrão), desenho suave com curvas Bézier, OCR offline, PDF pesquisável e atualizações diretas pelo GitHub.
+- **Aplicativo nativo para Android**: captura integrada ao sistema (botão flutuante, bloco rápido, atalhos nos botões de volume, agitar o celular e interceptação de prints padrão), desenho suave com curvas Bézier, setas curvas e conectores, OCR offline, PDF pesquisável e atualizações diretas pelo GitHub com assinatura oficial de release.
 
 Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu dispositivo**.
 
@@ -41,23 +41,23 @@ Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu
 
 | Versão | Destaques |
 |---|---|
-| **0.9.0** | **Interface premium & novo ícone oficial**; **8 temas claros e escuros**; **setas estilo Snagit** e painel contextual de subopções; **OCR offline embutido** com efeito visual de escaneamento e cópia automática; **PDF pesquisável com OCR**; **Estúdio de Imagem redesenhado** com Moldura e 12 filtros; **tela inteira limpa**; **modal ♡ Apoie (PIX + Stripe)**; e **lançamento do aplicativo nativo para Android** com atualizações diretas pelo GitHub |
+| **0.9.1** | **Sub-barras e popovers que fecham automaticamente ao clicar fora ou com `Esc`**; **setas curvas, Curva S (Mapa Mental) e Conector 90°** com **encaixe magnético automático** que acompanha formas movidas; **controle fino de espessura (`1–24px`)** para formas e desenhos; **paletas exclusivas GCP**; **atualização automática do cache de ícones no Arch/BigLinux/KDE Plasma**; e **APK Android assinado com certificado oficial de release (v1/v2/v3)** |
+| **0.9.0** | **Interface premium & novo ícone oficial**; **8 temas claros e escuros**; **OCR offline embutido** com efeito visual de escaneamento e cópia automática; **PDF pesquisável com OCR**; **Estúdio de Imagem redesenhado** com Moldura e 12 filtros; **tela inteira limpa**; **modal ♡ Apoie (PIX + Stripe)**; e **lançamento do aplicativo nativo para Android** |
 | **0.8.1** | Linux com vários monitores: **monitor certo e tamanho certo** no Wayland (KDE Plasma/BigLinux), região exata em telas com escala, tela inteira com a barra de tarefas e correções nas teclas de atalho |
-| **0.8.0** | **Atualizações dentro do aplicativo** com verificação SHA-256 e canal de pré-lançamento; **teclas de atalho que conferem o que está livre** em cada sistema |
 
 As notas completas ficam nos arquivos `RELEASE-NOTES-*.md` e nas [Releases](https://github.com/cliqueprojeto/GCPShot/releases).
 
 ## ✨ Recursos
 
-### 📸 Captura, anotações estilo Snagit e OCR
+### 📸 Captura, setas curvas, Mapas Mentais e OCR
 
 | | Ferramenta | Para que serve |
 |---|---|---|
 | 🔲 | **Região e tela inteira limpa** | Seleção livre com alças de ajuste ou captura em tela inteira sem bordas artificiais, com barra superior limpa e troca rápida de monitor |
 | 🔤 | **OCR offline com escaneamento visual** | Ícone contextual na barra ou captura direta de texto (`Ctrl+Shift+O`): efeito visual de laser na tela, prioriza o idioma da interface e **copia o texto automaticamente** para colar na hora |
 | 📑 | **PDF pesquisável (com OCR)** | Exporta a captura visualmente idêntica com camada invisível de texto selecionável e pesquisável |
-| ➡️ | **Setas estilo Snagit (6 estilos)** | Setas cônicas com borda branca e sombra (*Snagit*, *Clássica*, *Stealth*, *Bloco*, *Dupla*, *Aberta*) e traços sólidos/tracejados/pontilhados |
-| 🖍️ | **Caneta, marca-texto e formas** | Desenho livre, marca-texto translúcido, retângulo (com cantos ajustáveis), elipse, linha e estrela com contorno, preenchimento translúcido ou sólido |
+| ↪️ | **Setas curvas & Mapa Mental (9 estilos)** | *GCP Pro* (cônica com halo e sombra), *Curva* (arco invertível), *Mapa Mental* (curva S orgânica), *Conector* (90° arredondado), *Clássica*, *Stealth*, *Bloco*, *Dupla* e *Aberta* com **auto-conexão magnética** entre formas e textos |
+| 🖍️ | **Caneta, marca-texto e formas** | Controle completo de espessura (`1–24px`), desenho livre, marca-texto translúcido, retângulo (com cantos ajustáveis), elipse, linha e estrela com contorno, preenchimento translúcido ou sólido |
 | 💬 | **Texto, balões e carimbos** | Texto livre, em pílula ou cartão; balões de fala/legenda/pensamento; carimbos prontos ou personalizados |
 | 🔢 | **Numeração automática** | Badges numerados (`#1, #2, #3…`) em círculo, quadrado arredondado ou contorno |
 | 🔍 | **Lupa, desfoque, pixelização e régua** | Ampliar detalhes, ocultar dados sensíveis e medir distâncias em centímetros |
@@ -79,7 +79,7 @@ Ações em um clique: **extrair texto (OCR)**, **copiar**, **salvar** (PNG, JPEG
 
 - **Cor em foco** com HEX, RGB e HSL prontos para copiar, **contraste WCAG** (AA e AAA), **harmonias** automáticas e histórico.
 - **Live Color**: conta-gotas para qualquer ponto da tela, com **lupa ampliada em tempo real**, grade de pixels e ajuste fino pelas setas.
-- **Minhas Paletas**: crie, renomeie, busque, importe e exporte em **JSON** ou **CSS**, com acesso direto também dentro da barra de captura.
+- **Paletas estratégicas GCP** (*Destaque*, *GCP*, *Mapa Mental*, *Editorial*, *Neon*) + **Minhas Paletas** exportáveis em **JSON** ou **CSS**, acessíveis direto dentro da barra de captura.
 
 ## 📱 GCPShot para Android (Nativo)
 
@@ -89,11 +89,11 @@ O **GCPShot Android** (`br.com.gestaoculturalpro.gcpshot`) foi desenvolvido de f
   - **Botão flutuante discreto** sobre qualquer app (toque = capturar e anotar; segurar = capturar e extrair texto OCR).
   - **Bloco nas Configurações Rápidas** (*Quick Settings Tile*) na barra de notificações.
   - **Atalhos personalizáveis de botões físicos e gestos** via Acessibilidade (*Volume+ e Volume- juntos*, *Segurar Volume-*, *Duplo toque em Volume+* e *Agitar o celular*) com captura instantânea sem avisos repetitivos no Android 11+.
-  - **Interceptação automática de capturas do sistema**: ao tirar um print pelos botões padrão do celular, o GCPShot detecta e abre automaticamente no editor premium.
-- **Desenho otimizado para os dedos**: traços suavizados por curvas quadráticas de Bézier, setas estilo Snagit com halo e sombra, marca-texto, formas, numeração, mosaico de privacidade e texto em pílula.
+  - **Interceptação automática de capturas do sistema**: ao tirar um print pelos botões padrão do celular, o GCPShot detecta e abre automaticamente no editor.
+- **Desenho otimizado para os dedos**: traços suavizados por curvas quadráticas de Bézier, setas *GCP Pro*, *Curva*, *Mapa Mental* e *Conector* com encaixe magnético, slider fino de espessura (`2–18dp`), marca-texto, formas, numeração, mosaico de privacidade e texto em pílula.
 - **OCR offline no aparelho (ML Kit embarcado)**: efeito visual de escaneamento a laser, cópia automática para a área de transferência e exportação em **PDF pesquisável**.
 - **Estúdio móvel, Color Lab, 8 temas claros/escuros e ♡ Apoie (PIX + Stripe)**.
-- **Atualizações diretas pelo GitHub**: notificação dentro do app, download com progresso, validação `SHA-256` e atualização direta sem desinstalar.
+- **Atualizações diretas pelo GitHub**: assinatura oficial de release (`v1/v2/v3`), notificação dentro do app, download com progresso, validação `SHA-256` e atualização direta sem desinstalar.
 
 ## ⌨️ Atalhos inteligentes
 
@@ -113,13 +113,13 @@ Baixe o instalador do seu sistema na [página da última versão](https://github
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
-| **Windows 10 e 11 (x64)** | `GCPShot-0.9.0-Windows-x64.exe` | Dê dois cliques e avance. |
-| **macOS 14+ Apple Silicon** | `GCPShot-0.9.0-macOS-arm64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
-| **macOS 14+ Intel** | `GCPShot-0.9.0-macOS-x64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
-| **Debian 12+, Ubuntu 22.04+, Mint 21+** | `GCPShot-0.9.0-Linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
-| **Fedora, openSUSE** | `GCPShot-0.9.0-Linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
-| **Arch, BigLinux, Manjaro** | `gcpshot-0.9.0-1-x86_64.pkg.tar.zst` | Abra pelo Pamac (**Instalar pacotes locais**) e confirme. |
-| **Android 8.0+ (API 26+)** | `GCPShot-0.9.0-Android.apk` | Baixe o APK no celular, toque para instalar e siga o checklist de permissões em **Ajustes**. |
+| **Arch, BigLinux, Manjaro** | `gcpshot-0.9.1-1-x86_64.pkg.tar.zst` | Dê dois cliques pelo Pamac (**Instalar pacotes locais**) e confirme. |
+| **Debian 12+, Ubuntu 22.04+, Mint 21+** | `GCPShot-0.9.1-Linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
+| **Fedora, openSUSE** | `GCPShot-0.9.1-Linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
+| **Android 8.0+ (API 26+)** | `GCPShot-0.9.1-Android.apk` | Baixe o APK oficial assinado no celular, toque para instalar e siga o checklist de permissões em **Ajustes**. |
+| **Windows 10 e 11 (x64)** | `GCPShot-0.9.1-Windows-x64.exe` | Dê dois cliques e avance. |
+| **macOS 14+ Apple Silicon** | `GCPShot-0.9.1-macOS-arm64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
+| **macOS 14+ Intel** | `GCPShot-0.9.1-macOS-x64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
 
 <details>
 <summary><b>Instalar pelo terminal (Linux)</b></summary>
@@ -142,6 +142,7 @@ Passo a passo completo para macOS e Linux: [INSTALL-MAC-LINUX.md](INSTALL-MAC-LI
 <summary><b>Linux: Wayland, KDE Plasma e BigLinux</b></summary>
 
 - **Sem a janela "Compartilhar tela"**: no Wayland, a captura usa o monitor onde está o mouse, com o tamanho real de cada tela mesmo com escalas diferentes. No KDE Plasma/BigLinux ela é silenciosa pelo KWin; no GNOME e em outros ambientes, pelo portal de captura; no Sway/Hyprland, pelo `grim`.
+- **Atualização automática do ícone no menu** via `gtk-update-icon-cache`, `update-desktop-database` e renovação do cache do Plasma ao atualizar a versão.
 - **Live Color com lupa em tempo real** também no Wayland.
 - Pacotes `.deb`, `.rpm` e Arch testados automaticamente no Ubuntu, Fedora e Arch a cada versão.
 </details>
@@ -150,9 +151,9 @@ Passo a passo completo para macOS e Linux: [INSTALL-MAC-LINUX.md](INSTALL-MAC-LI
 
 > As imagens usam conteúdo fictício de demonstração.
 
-| Tema Claro (*Alabaster Pro*) | Editor de captura (Setas Snagit + OCR) |
+| Tema Claro (*Alabaster Pro*) | Editor de captura (Setas curvas, Mapa Mental e OCR) |
 |---|---|
-| <img src="docs/images/01b-inicio-tema-claro.png" alt="GCPShot Tema Claro Alabaster Pro" /> | <img src="docs/images/02-editor-captura.png" alt="Editor de captura com setas estilo Snagit e OCR" /> |
+| <img src="docs/images/01b-inicio-tema-claro.png" alt="GCPShot Tema Claro Alabaster Pro" /> | <img src="docs/images/02-editor-captura.png" alt="Editor de captura com setas curvas, conectores e OCR" /> |
 | **Estúdio redesenhado: filtros e molduras** | **Estúdio: luz e cor** |
 | <img src="docs/images/03-estudio-filtros.png" alt="Estúdio de imagem redesenhado" /> | <img src="docs/images/04-estudio-luz-cor.png" alt="Estúdio: luz e cor" /> |
 | **8 Temas claros e escuros** | **Apoie o projeto (PIX + Stripe)** |
@@ -183,7 +184,7 @@ cd android
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
-Os instaladores para Windows, macOS (Apple Silicon e Intel), Linux (`.deb`, `.rpm`, Arch/BigLinux) e **Android (`.apk`)** são gerados, testados e publicados pelo GitHub Actions junto ao `update-manifest.json` a cada tag `v*`.
+Os instaladores para Linux (Arch/BigLinux `.pkg.tar.zst`, `.deb`, `.rpm`), **Android (`.apk`)**, Windows e macOS (Apple Silicon e Intel) são gerados, testados e publicados pelo GitHub Actions junto ao `update-manifest.json` a cada tag `v*`.
 
 **Tecnologias:** Electron · React · TypeScript · Vite · sharp · Tesseract.js (offline) · Kotlin · Jetpack Compose · Material 3 · ML Kit (offline).
 
@@ -206,24 +207,22 @@ O apoio é voluntário: todas as funções estão disponíveis sem contribuiçã
 
 ## 🇺🇸 English
 
-**GCPShot** — *Capture. Extract. Create. Share.* A premium screenshot studio with Snagit-style annotations, embedded offline OCR with auto-copy and Searchable PDF export, redesigned Image Studio, 8 curated light & dark themes, Color Lab, and a **native Android app** — for Windows, macOS, Linux, and Android.
+**GCPShot** — *Capture. Extract. Create. Share.* A premium screenshot studio with curved & mind-map connector arrows, embedded offline OCR with auto-copy and Searchable PDF export, redesigned Image Studio, 8 curated light & dark themes, Color Lab, and a **native Android app** — for Linux (Arch/BigLinux, Debian/Ubuntu, Fedora), Android, Windows, and macOS.
 
-- **Snagit-style Capture & Clean Fullscreen:** 6 arrow styles (Snagit tapered with halo & shadow, Classic, Stealth, Wide, Double, Open), highlighter, filled shapes, text cards, auto-numbering, magnifier, blur/pixelate, calibrated ruler, and a clean borderless fullscreen editor.
+- **Curved Arrows, Mind-Map Auto-Connectors & Clean Fullscreen:** 9 arrow styles (*GCP Pro*, *Curved*, *Mind Map S-Curve*, *90° Elbow Connector*, *Classic*, *Stealth*, *Wide*, *Double*, *Open*) with magnetic border snapping that follows moved shapes, fine-grained stroke thickness (`1–24px`), auto-dismissing tool docks on outside click or `Esc`, highlighter, filled shapes, text cards, auto-numbering, magnifier, blur/pixelate, calibrated ruler, and a borderless fullscreen editor.
 - **100% Offline Embedded OCR + Searchable PDF:** laser scan animation, interface-language prioritization, automatic clipboard copy for instant pasting, and visually identical Searchable PDF export.
 - **Redesigned Image Studio:** unified 3-pane workspace with Beautify/Framing gradients, 12 filters, Before/After compare, light & color, crop, clone retouch, background tools, collages, and layers.
-- **8 Light & Dark Themes:** *GCP Obsidian, Midnight Sapphire, Emerald Studio, Carbon Gold, Alabaster Pro, Nordic Frost, Atelier Sand, Botanical Mist*.
-- **Native Android App (`GCPShot-0.9.0-Android.apk`):** floating capture bubble, Quick Settings tile, customizable volume-key combos & shake gesture, automatic system screenshot interception, smooth Bézier touch annotations, offline OCR, Searchable PDF, and direct SHA-256 verified GitHub updates.
+- **8 Light & Dark Themes** and **Native Signed Android App (`GCPShot-0.9.1-Android.apk`)** with floating capture bubble, Quick Settings tile, customizable volume-key combos & shake gesture, automatic system screenshot interception, smooth Bézier touch annotations, offline OCR, Searchable PDF, and direct SHA-256 verified GitHub updates.
 
 Download the installer for your OS from the [latest release](https://github.com/cliqueprojeto/GCPShot/releases/latest). Free software under [GPL-3.0](LICENSE). Developed by **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 
 ## 🇪🇸 Español
 
-**GCPShot** — *Captura. Extrae. Crea. Comparte.* Herramienta premium de captura de pantalla con anotaciones estilo Snagit, OCR offline integrado con copia automática y exportación a PDF buscable, Estudio de Imagen rediseñado, 8 temas claros y oscuros, Color Lab y **aplicación nativa para Android** — para Windows, macOS, Linux y Android.
+**GCPShot** — *Captura. Extrae. Crea. Comparte.* Herramienta premium de captura de pantalla con flechas curvas y conectores magnéticos para mapas mentales, OCR offline integrado con copia automática y exportación a PDF buscable, Estudio de Imagen rediseñado, 8 temas claros y oscuros, Color Lab y **aplicación nativa para Android** — para Linux (Arch/BigLinux, Debian/Ubuntu, Fedora), Android, Windows y macOS.
 
-- **Captura estilo Snagit y pantalla completa limpia:** 6 estilos de flecha (Snagit con borde y sombra, Clásica, Stealth, Bloque, Doble, Abierta), resaltador, formas con relleno, numeración automática, lupa, desenfoque/pixelado y regla calibrada.
+- **Flechas curvas, conectores de Mapas Mentales y pantalla completa limpia:** 9 estilos de flecha (*GCP Pro*, *Curva*, *Mapa Mental*, *Conector 90°*, *Clásica*, *Stealth*, *Bloque*, *Doble*, *Abierta*) con imán automático en los bordes, control de grosor (`1–24px`), sub-barras que se cierran automáticamente al hacer clic fuera o pulsar `Esc`, resaltador, formas con relleno, numeración automática, lupa, desenfoque/pixelado y regla calibrada.
 - **OCR 100% offline + PDF buscable:** animación visual de escaneo, prioridad para el idioma de la interfaz, copia automática al portapapeles y exportación a PDF buscable visualmente idéntico.
-- **Estudio de Imagen rediseñado:** espacio en 3 columnas con Marcos/Beautify, 12 filtros, comparación Antes/Después, luz y color, recorte, retoque, collages y capas.
-- **8 temas claros y oscuros** y **aplicación nativa de Android** con botón flotante, atajos de botones físicos, interceptación de capturas del sistema y actualizaciones directas desde GitHub con verificación SHA-256.
+- **Estudio de Imagen rediseñado, 8 temas claros/oscuros y aplicación nativa de Android** firmada oficialmente con actualizaciones directas desde GitHub y verificación SHA-256.
 
 Descarga el instalador para tu sistema en la [última versión](https://github.com/cliqueprojeto/GCPShot/releases/latest). Software libre bajo [GPL-3.0](LICENSE). Desarrollado por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 

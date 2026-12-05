@@ -1,6 +1,6 @@
 {
   "name": "gcpshot",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "license": "GPL-3.0-or-later",
   "description": "GCPShot - captura de tela premium da Gestão Cultural Pro.",
   "main": "out/main/index.js",

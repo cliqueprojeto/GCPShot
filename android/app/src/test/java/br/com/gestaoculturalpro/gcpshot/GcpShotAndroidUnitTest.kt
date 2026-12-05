@@ -62,10 +62,10 @@ class GcpShotAndroidUnitTest {
     }
 
     @Test
-    fun snagitArrowPolygonProducesSevenVertices() {
-        val snagit = AnnotationGeometry.buildSnagitArrowPolygon(20f, 30f, 240f, 120f, 6f)
-        assertEquals(7, snagit.size)
-        assertTrue(snagit.all { it.first.isFinite() && it.second.isFinite() })
+    fun gcpProArrowPolygonAndConnectors() {
+        val pro = AnnotationGeometry.buildGcpProArrowPolygon(20f, 30f, 240f, 120f, 6f)
+        assertEquals(7, pro.size)
+        assertTrue(pro.all { it.first.isFinite() && it.second.isFinite() })
 
         val wide = AnnotationGeometry.buildWideArrowPolygon(20f, 30f, 240f, 120f, 6f)
         assertEquals(7, wide.size)

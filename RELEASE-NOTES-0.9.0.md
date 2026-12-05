@@ -1,6 +1,6 @@
 # GCPShot 0.9.0
 
-Nova geração do **GCPShot** — interface renovada, captura com setas estilo Snagit, **OCR offline embutido com cópia automática e escaneamento visual**, **exportação em PDF pesquisável**, **Estúdio de Imagem redesenhado**, **8 temas claros e escuros**, **novo ícone oficial em todos os sistemas** e o lançamento do **aplicativo nativo para Android** com atualizações diretas pelo GitHub.
+Nova geração do **GCPShot** — interface renovada, captura com setas estilo GCP Pro, **OCR offline embutido com cópia automática e escaneamento visual**, **exportação em PDF pesquisável**, **Estúdio de Imagem redesenhado**, **8 temas claros e escuros**, **novo ícone oficial em todos os sistemas** e o lançamento do **aplicativo nativo para Android** com atualizações diretas pelo GitHub.
 
 Desenvolvido por **Bruno Albertini · Gestão Cultural Pro**.
 
@@ -15,8 +15,8 @@ Desenvolvido por **Bruno Albertini · Gestão Cultural Pro**.
   - **Claros**: *Alabaster Pro*, *Nordic Frost*, *Atelier Sand*, *Botanical Mist*.
 - **Interface Workspace elevada**: barra superior utilitária (`PT / EN / ES`, seletor rápido de temas, sino de atualizações com progresso em tempo real e botão **♡ Apoie o projeto**), grade Bento de ações rápidas e navegação refinada.
 
-### 2. Anotações estilo Snagit e subopções contextuais aprimoradas
-- **Setas estilo Snagit** com ponta cônica, contorno branco de destaque e sombra projetada, além de 6 estilos rápidos (*Snagit*, *Clássica*, *Stealth*, *Bloco*, *Dupla*, *Aberta*), traços sólidos/tracejados/pontilhados e controle visual de sombra e borda.
+### 2. Anotações estilo GCP Pro e subopções contextuais aprimoradas
+- **Setas estilo GCP Pro** com ponta cônica, contorno branco de destaque e sombra projetada, além de 6 estilos rápidos (*GCP Pro*, *Clássica*, *Stealth*, *Bloco*, *Dupla*, *Aberta*), traços sólidos/tracejados/pontilhados e controle visual de sombra e borda.
 - **Painel contextual de subopções** para Caneta + Marca-texto, preenchimento de formas (*Contorno*, *Translúcido*, *Sólido*), cantos arredondados, fundo de texto (*Livre*, *Pílula*, *Cartão*), selos numerados automáticos (`#1, #2, #3…`) e seletor de cores com acesso direto às **Minhas Paletas**.
 - **Captura em Tela Inteira redesenhada**: sem bordas de recorte artificial — barra superior limpa com dimensões exatas, troca rápida de monitor e botão **Recortar região**.
 
@@ -28,7 +28,7 @@ Desenvolvido por **Bruno Albertini · Gestão Cultural Pro**.
 
 ### 4. Estúdio de Imagem redesenhado
 - Layout unificado em 3 colunas (biblioteca de capturas, palco central com zoom/comparar Antes e Depois e inspetor lateral temático) com abas rápidas (*Editar imagem*, *Criar colagem*, *Camadas*).
-- Nova ferramenta **Moldura / Beautify** (gradientes, margem, cantos arredondados, sombra e barra estilo janela), **12 filtros**, redimensionamento, pincéis com seta Snagit e mosaico, cópia direta, OCR e exportação em **PDF (OCR)**.
+- Nova ferramenta **Moldura / Beautify** (gradientes, margem, cantos arredondados, sombra e barra estilo janela), **12 filtros**, redimensionamento, pincéis com seta GCP Pro e mosaico, cópia direta, OCR e exportação em **PDF (OCR)**.
 
 ### 5. Lançamento do GCPShot nativo para Android (`GCPShot-0.9.0-Android.apk`)
 - Aplicativo totalmente nativo em **Kotlin + Jetpack Compose + Material 3** com integração direta ao sistema Android:
@@ -36,7 +36,7 @@ Desenvolvido por **Bruno Albertini · Gestão Cultural Pro**.
   - **Bloco nas Configurações Rápidas** (Quick Settings Tile) para captura em 1 toque.
   - **Atalhos personalizáveis de botões físicos e gestos** via Acessibilidade (*Volume+ e Volume- juntos*, *Segurar Volume-*, *Duplo toque em Volume+* e *Agitar o celular*) com captura direta sem prompts repetitivos no Android 11+.
   - **Interceptação automática de capturas padrão do sistema**, abrindo prints nativos direto no editor do GCPShot.
-  - **Editor de desenho otimizado para o dedo** com traços suavizados por curvas Bézier, setas estilo Snagit, marca-texto, formas, numeração, ocultação por mosaico, OCR offline (ML Kit embarcado) com feixe visual de escaneamento + cópia automática e exportação em **PDF pesquisável**.
+  - **Editor de desenho otimizado para o dedo** com traços suavizados por curvas Bézier, setas estilo GCP Pro, marca-texto, formas, numeração, ocultação por mosaico, OCR offline (ML Kit embarcado) com feixe visual de escaneamento + cópia automática e exportação em **PDF pesquisável**.
   - **Estúdio móvel**, **Color Lab & Paletas**, os **8 temas claros e escuros** e o modal **♡ Apoie o projeto (PIX + Stripe)**.
   - **Atualizações diretas pelo GitHub dentro do app** com verificação SHA-256 e instalação in-place sem precisar desinstalar.
 

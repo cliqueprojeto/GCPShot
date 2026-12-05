@@ -15,8 +15,8 @@ android {
         applicationId = "br.com.gestaoculturalpro.gcpshot"
         minSdk = 26
         targetSdk = 35
-        versionCode = 900
-        versionName = "0.9.0"
+        versionCode = 901
+        versionName = "0.9.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -26,7 +26,7 @@ android {
 
     val keystoreBase64 = System.getenv("GCPSHOT_KEYSTORE_BASE64")
     val hasCustomKeystore = !keystoreBase64.isNullOrBlank()
-    val customKeystoreFile = File(rootProject.buildDir, "gcpshot-release.jks")
+    val customKeystoreFile = layout.buildDirectory.file("gcpshot-release.jks").get().asFile
 
     signingConfigs {
         if (hasCustomKeystore) {
@@ -37,12 +37,16 @@ android {
                 storePassword = System.getenv("GCPSHOT_KEYSTORE_PASSWORD") ?: ""
                 keyAlias = System.getenv("GCPSHOT_KEY_ALIAS") ?: "gcpshot"
                 keyPassword = System.getenv("GCPSHOT_KEY_PASSWORD") ?: (System.getenv("GCPSHOT_KEYSTORE_PASSWORD") ?: "")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
 
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(

@@ -48,12 +48,14 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.gestaoculturalpro.gcpshot.capture.CaptureCoordinator
+import br.com.gestaoculturalpro.gcpshot.editor.AnnotationGeometry
 import br.com.gestaoculturalpro.gcpshot.editor.AnnotationItem
 import br.com.gestaoculturalpro.gcpshot.editor.AnnotationRenderer
 import br.com.gestaoculturalpro.gcpshot.editor.AnnotationTool
@@ -134,7 +137,10 @@ fun EditorScreen(
     var activeDraft by remember { mutableStateOf<AnnotationItem?>(null) }
 
     var tool by remember { mutableStateOf(AnnotationTool.ARROW) }
-    var arrowStyle by remember { mutableStateOf(ArrowStyle.SNAGIT) }
+    var arrowStyle by remember { mutableStateOf(ArrowStyle.GCP_PRO) }
+    var curveDirection by remember { mutableIntStateOf(1) }
+    var autoConnect by remember { mutableStateOf(true) }
+    var showSubOptions by remember { mutableStateOf(false) }
     var shapeFill by remember { mutableStateOf(ShapeFill.NONE) }
     var withHalo by remember { mutableStateOf(true) }
     var activeColor by remember { mutableIntStateOf(EDITOR_PALETTE.first()) }
@@ -363,8 +369,9 @@ fun EditorScreen(
                     .size(displayW, displayH)
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, gcp.spec.border, RoundedCornerShape(12.dp))
-                    .pointerInput(tool, arrowStyle, shapeFill, withHalo, activeColor, strokeDp, nextNumber) {
+                    .pointerInput(tool, arrowStyle, shapeFill, withHalo, activeColor, strokeDp, nextNumber, autoConnect, curveDirection) {
                         detectTapGestures { offset ->
+                            showSubOptions = false
                             val norm = NormPoint(
                                 (offset.x / size.width.toFloat()).coerceIn(0f, 1f),
                                 (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
@@ -379,32 +386,43 @@ fun EditorScreen(
                             }
                         }
                     }
-                    .pointerInput(tool, arrowStyle, shapeFill, withHalo, activeColor, strokeDp) {
+                    .pointerInput(tool, arrowStyle, shapeFill, withHalo, activeColor, strokeDp, autoConnect, curveDirection) {
                         var dragStart = NormPoint(0f, 0f)
                         val freePoints = mutableListOf<NormPoint>()
                         detectDragGestures(
                             onDragStart = { offset ->
+                                showSubOptions = false
                                 if (tool == AnnotationTool.NUMBER || tool == AnnotationTool.TEXT) return@detectDragGestures
-                                val p = NormPoint(
+                                val raw = NormPoint(
                                     (offset.x / size.width.toFloat()).coerceIn(0f, 1f),
                                     (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
                                 )
-                                dragStart = p
+                                val snappedStart = if (tool == AnnotationTool.ARROW && autoConnect) {
+                                    AnnotationGeometry.findNearestAnchor(raw, annotations) ?: raw
+                                } else {
+                                    raw
+                                }
+                                dragStart = snappedStart
                                 freePoints.clear()
-                                freePoints.add(p)
-                                activeDraft = buildDraft(tool, dragStart, p, freePoints, activeColor, strokeDp, arrowStyle, withHalo, shapeFill)
+                                freePoints.add(snappedStart)
+                                activeDraft = buildDraft(tool, dragStart, snappedStart, freePoints, activeColor, strokeDp, arrowStyle, withHalo, shapeFill, curveDirection)
                             },
                             onDrag = { change, _ ->
                                 if (tool == AnnotationTool.NUMBER || tool == AnnotationTool.TEXT) return@detectDragGestures
                                 change.consume()
-                                val p = NormPoint(
+                                val raw = NormPoint(
                                     (change.position.x / size.width.toFloat()).coerceIn(0f, 1f),
                                     (change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
                                 )
+                                val p = if (tool == AnnotationTool.ARROW && autoConnect) {
+                                    AnnotationGeometry.findNearestAnchor(raw, annotations) ?: raw
+                                } else {
+                                    raw
+                                }
                                 if (tool == AnnotationTool.PEN || tool == AnnotationTool.HIGHLIGHTER) {
                                     freePoints.add(p)
                                 }
-                                activeDraft = buildDraft(tool, dragStart, p, freePoints, activeColor, strokeDp, arrowStyle, withHalo, shapeFill)
+                                activeDraft = buildDraft(tool, dragStart, p, freePoints, activeColor, strokeDp, arrowStyle, withHalo, shapeFill, curveDirection)
                             },
                             onDragEnd = {
                                 activeDraft?.let { finished ->
@@ -434,6 +452,16 @@ fun EditorScreen(
                         strokeScale = density.density * 0.68f,
                         items = itemsToDraw
                     )
+                    if (tool == AnnotationTool.ARROW && autoConnect) {
+                        val anchors = AnnotationGeometry.getConnectorAnchors(annotations)
+                        anchors.forEach { pt ->
+                            drawCircle(
+                                color = Color(0xDD10B981),
+                                radius = 5.dp.toPx(),
+                                center = androidx.compose.ui.geometry.Offset(pt.x * size.width, pt.y * size.height)
+                            )
+                        }
+                    }
                 }
 
                 if (ocrScanning) {
@@ -442,7 +470,7 @@ fun EditorScreen(
             }
         }
 
-        // Contextual Sub-Options Dock (Snagit Arrow Styles, Shape Fill, Colors, Stroke)
+        // Contextual Auto-Collapsing Sub-Options Dock (Arrow Styles, Mind-Map Connectors, Fill, Thickness)
         Surface(
             color = gcp.spec.surface,
             tonalElevation = 4.dp,
@@ -455,52 +483,85 @@ fun EditorScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Contextual sub-options row
-                if (tool == AnnotationTool.ARROW) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ArrowStyle.entries.forEach { st ->
+                if (showSubOptions) {
+                    if (tool == AnnotationTool.ARROW) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ArrowStyle.entries.forEach { st ->
+                                FilterChip(
+                                    selected = arrowStyle == st,
+                                    onClick = { arrowStyle = st },
+                                    label = { Text(st.label, fontSize = 11.5.sp) }
+                                )
+                            }
+                            if (arrowStyle == ArrowStyle.CURVED) {
+                                FilterChip(
+                                    selected = curveDirection < 0,
+                                    onClick = { curveDirection = -curveDirection },
+                                    label = { Text("Inverter arco", fontSize = 11.5.sp) }
+                                )
+                            }
                             FilterChip(
-                                selected = arrowStyle == st,
-                                onClick = { arrowStyle = st },
-                                label = { Text(st.label, fontSize = 11.5.sp) }
+                                selected = autoConnect,
+                                onClick = { autoConnect = !autoConnect },
+                                label = { Text("Auto-conectar", fontSize = 11.5.sp) }
+                            )
+                            FilterChip(
+                                selected = withHalo,
+                                onClick = { withHalo = !withHalo },
+                                label = { Text("Borda & Sombra", fontSize = 11.5.sp) }
                             )
                         }
-                        FilterChip(
-                            selected = withHalo,
-                            onClick = { withHalo = !withHalo },
-                            label = { Text("Borda & Sombra", fontSize = 11.5.sp) }
-                        )
+                    } else if (tool == AnnotationTool.RECT || tool == AnnotationTool.ELLIPSE) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ShapeFill.entries.forEach { sf ->
+                                FilterChip(
+                                    selected = shapeFill == sf,
+                                    onClick = { shapeFill = sf },
+                                    label = { Text(sf.label, fontSize = 11.5.sp) }
+                                )
+                            }
+                        }
                     }
-                } else if (tool == AnnotationTool.RECT || tool == AnnotationTool.ELLIPSE) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ShapeFill.entries.forEach { sf ->
-                            FilterChip(
-                                selected = shapeFill == sf,
-                                onClick = { shapeFill = sf },
-                                label = { Text(sf.label, fontSize = 11.5.sp) }
-                            )
-                        }
+
+                    // Fine-grained Thickness Slider (2dp..18dp) for all shapes and drawing tools
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Espessura ${strokeDp.toInt()}dp",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = gcp.spec.textSecondary
+                        )
+                        Slider(
+                            value = strokeDp,
+                            onValueChange = { strokeDp = it },
+                            valueRange = 2f..18f,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
-                // Color & Stroke Row
+                // Color, Quick Thickness & Options Toggle Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                         EDITOR_PALETTE.forEach { argb ->
                             val selected = activeColor == argb
                             Box(
                                 modifier = Modifier
-                                    .size(if (selected) 28.dp else 24.dp)
+                                    .size(if (selected) 26.dp else 22.dp)
                                     .clip(CircleShape)
                                     .background(Color(argb))
                                     .border(
@@ -513,9 +574,9 @@ fun EditorScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(3f to "P", 5f to "M", 9f to "G").forEach { (wVal, lbl) ->
-                            val active = strokeDp == wVal
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(3f to "P", 6f to "M", 11f to "G").forEach { (wVal, lbl) ->
+                            val active = kotlin.math.abs(strokeDp - wVal) < 1.5f
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
@@ -531,6 +592,21 @@ fun EditorScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (showSubOptions) gcp.spec.accent else gcp.spec.surfaceVariant)
+                                .clickable { showSubOptions = !showSubOptions },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Tune,
+                                contentDescription = "Opções de estilo e espessura",
+                                tint = if (showSubOptions) Color.White else gcp.spec.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -559,7 +635,14 @@ fun EditorScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (active) gcp.spec.accent else gcp.spec.surfaceVariant)
-                                .clickable { tool = tItem }
+                                .clickable {
+                                    if (tool == tItem) {
+                                        showSubOptions = !showSubOptions
+                                    } else {
+                                        tool = tItem
+                                        showSubOptions = true
+                                    }
+                                }
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -636,11 +719,12 @@ private fun buildDraft(
     strokeDp: Float,
     arrowStyle: ArrowStyle,
     withHalo: Boolean,
-    shapeFill: ShapeFill
+    shapeFill: ShapeFill,
+    curveDirection: Int
 ): AnnotationItem = when (tool) {
     AnnotationTool.PEN -> AnnotationItem.Freehand(points.toList(), colorArgb, strokeDp, isHighlighter = false)
     AnnotationTool.HIGHLIGHTER -> AnnotationItem.Freehand(points.toList(), colorArgb, strokeDp, isHighlighter = true)
-    AnnotationTool.ARROW -> AnnotationItem.Arrow(start, end, colorArgb, strokeDp, arrowStyle, withHalo)
+    AnnotationTool.ARROW -> AnnotationItem.Arrow(start, end, colorArgb, strokeDp, arrowStyle, withHalo, curveDirection)
     AnnotationTool.PIXELATE -> AnnotationItem.PixelateBox(start, end)
     else -> AnnotationItem.Shape(tool, start, end, colorArgb, strokeDp, shapeFill)
 }

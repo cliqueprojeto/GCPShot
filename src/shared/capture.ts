@@ -54,11 +54,13 @@ export type CaptureResult = {
 export type CaptureMode = 'region' | 'fullscreen' | 'ocr'
 export type RecordMode = 'region' | 'fullscreen'
 
-export type ArrowStyle = 'snagit' | 'classic' | 'stealth' | 'wide' | 'double' | 'open'
+export type ArrowStyle = 'gcp-pro' | 'curved' | 's-curve' | 'elbow' | 'classic' | 'stealth' | 'wide' | 'double' | 'open'
 export type StrokeLineStyle = 'solid' | 'dashed' | 'dotted'
 export type ShapeFillMode = 'none' | 'tinted' | 'solid'
 export type NumStampStyle = 'circle' | 'rounded' | 'outline'
 export type TextBackgroundMode = 'none' | 'pill' | 'card'
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left' | 'center'
+export type AnchorRef = { actionId: string; side: AnchorSide }
 
 type TextAction<T extends 'text' | 'bubble'> = {
   id: string
@@ -85,6 +87,10 @@ export type CaptureAction =
       from: { x: number; y: number }
       to: { x: number; y: number }
       arrowStyle?: ArrowStyle
+      curveDirection?: 1 | -1
+      curveAmount?: number
+      fromAnchor?: AnchorRef
+      toAnchor?: AnchorRef
       lineStyle?: StrokeLineStyle
       strokeShadow?: boolean
       shapeFill?: ShapeFillMode

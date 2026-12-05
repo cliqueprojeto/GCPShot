@@ -3097,7 +3097,7 @@ h2 {
 .live-color-panel small { color: #a4b5e3; }
 
 /* =========================================================================
-   GCPShot v0.9.0 — Premium Capture Overlay, Snagit Dock, Fullscreen & OCR
+   GCPShot v0.9.1 — Premium Capture Overlay, Curved Connectors, Fullscreen & OCR
    ========================================================================= */
 
 .capture-toolbar {
@@ -3587,4 +3587,70 @@ h2 {
   border-color: rgba(255, 255, 255, 0.16) !important;
   background: rgba(255, 255, 255, 0.06) !important;
 }
+
+/* Inline Thickness Control, Close Button & Mind-Map Magnetic Anchors */
+.dock-thickness-group {
+  gap: 6px;
+}
+
+.dock-dot-pill {
+  width: 26px !important;
+  min-width: 26px !important;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.dock-dot-pill i {
+  display: block;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.dock-thickness-slider {
+  width: 78px !important;
+}
+
+.dock-size-readout {
+  min-width: 30px;
+  color: #e6dcf8;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-close-btn {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(236, 226, 251, 0.8);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.dock-close-btn:hover {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #ffffff;
+}
+
+.connector-anchor-dot {
+  fill: rgba(16, 185, 129, 0.88);
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  pointer-events: none;
+  transition: r 120ms ease, fill 120ms ease;
+}
+
+.connector-anchor-dot.active {
+  fill: #38bdf8;
+  stroke: #ffffff;
+  stroke-width: 2.2;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.85));
+}
+
 

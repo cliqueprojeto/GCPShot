@@ -1,6 +1,6 @@
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao GCPShot"
-  !define MUI_WELCOMEPAGE_TEXT "Capture. Extraia. Crie. Compartilhe.$\r$\n$\r$\nCapturas com anotacoes estilo Snagit, OCR offline embutido, PDF pesquisavel, Estudio de Imagem redesenhado e temas claros e escuros.$\r$\n$\r$\nClique em Avancar para instalar."
+  !define MUI_WELCOMEPAGE_TEXT "Capture. Extraia. Crie. Compartilhe.$\r$\n$\r$\nCapturas com setas curvas, conectores para mapas mentais, OCR offline embutido, PDF pesquisavel, Estudio de Imagem redesenhado e 8 temas claros e escuros.$\r$\n$\r$\nClique em Avancar para instalar."
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 

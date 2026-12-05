@@ -553,7 +553,7 @@ private fun HomeDashboard(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.PhotoLibrary,
                 title = "Anotar da Galeria",
-                subtitle = "Setas Snagit e PDF (OCR)",
+                subtitle = "Setas curvas e PDF (OCR)",
                 tint = gcp.spec.accent,
                 onClick = onImportImage
             )

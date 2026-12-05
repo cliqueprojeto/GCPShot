@@ -334,7 +334,7 @@ export const PhotoEditor = forwardRef<PhotoEditorHandle, PhotoEditorProps>(funct
         drawStyledArrowOnCanvas(ctx, from, to, {
           color: ink,
           size: Math.max(4, radius * 0.55),
-          style: 'snagit',
+          style: 'gcp-pro',
           shadow: true
         })
         return

@@ -46,11 +46,16 @@ import { SupportModal } from './SupportModal'
 import { OcrModal, preprocessImageForOcr } from './OcrModal'
 import { CaptureSubOptions, type StampPreset, type StampTone } from './CaptureSubOptions'
 import {
-  buildSnagitArrowPolygon,
+  buildCurvedArrowGeometry,
+  buildGcpProArrowPolygon,
   buildWideArrowPolygon,
   dashArrayForLineStyle,
   drawStyledArrowOnCanvas,
-  svgDashArrayForLineStyle
+  findNearestAnchor,
+  getAllConnectorAnchors,
+  svgDashArrayForLineStyle,
+  syncConnectedArrows,
+  type AnchorPoint
 } from './annotationRenderer'
 import { Studio } from './Studio'
 import { ColorLab } from './ColorLab'
@@ -90,11 +95,11 @@ const initialColorView = new URLSearchParams(window.location.search).has('palett
 const initialCaptureMode = (new URLSearchParams(window.location.search).get('mode') ?? 'region') as CaptureMode
 
 const palettes = {
-  Snagit: ['#ef4444', '#f97316', '#facc15', '#22c55e', '#2563eb', '#a855f7'],
-  GCP: ['#6d4aff', '#d94cff', '#ffcf70', '#10b981', '#ffffff', '#1b1040'],
-  Lightshot: ['#ff3b58', '#ffcf70', '#48e59b', '#52a8ff', '#a855f7', '#ffffff'],
-  Pastel: ['#fda4af', '#fdba74', '#fde047', '#86efac', '#93c5fd', '#d8b4fe'],
-  Neutros: ['#ffffff', '#e5e7eb', '#9ca3af', '#4b5563', '#1f2937', '#000000']
+  Destaque: ['#ef4444', '#f97316', '#facc15', '#10b981', '#2563eb', '#ffffff', '#0f172a'],
+  GCP: ['#7b2ff7', '#d94cff', '#3b82f6', '#06b6d4', '#f59e0b', '#ffffff', '#111827'],
+  'Mapa Mental': ['#8b5cf6', '#0ea5e9', '#10b981', '#f43f5e', '#f59e0b', '#ec4899', '#64748b'],
+  Editorial: ['#be123c', '#c2410c', '#ca8a04', '#047857', '#0369a1', '#f8fafc', '#1e293b'],
+  Neon: ['#00f5d4', '#ff2a85', '#a3e635', '#a855f7', '#fbbf24', '#f8fafc', '#09090b']
 }
 
 const toolOptions = [
@@ -347,7 +352,7 @@ function Landing(): JSX.Element {
   }
 
   const tools = [
-    { title: 'Capturar região', detail: 'Seleção livre com anotações estilo Snagit', shortcut: settings.captureShortcut, icon: Scan, tone: 'primary', action: () => void startCapture('region') },
+    { title: 'Capturar região', detail: 'Seleção livre com setas curvas, conectores e anotações', shortcut: settings.captureShortcut, icon: Scan, tone: 'primary', action: () => void startCapture('region') },
     { title: 'Tela inteira', detail: 'Capture o monitor completo sem bordas', shortcut: settings.fullscreenShortcut, icon: Monitor, tone: 'screen', action: () => void startCapture('fullscreen') },
     { title: 'Capturar texto (OCR)', detail: 'Escaneia e copia o texto automaticamente', shortcut: settings.ocrShortcut, icon: ScanText, tone: 'ocr', action: () => void startCapture('ocr') },
     { title: 'Estúdio de imagem', detail: 'Molduras, filtros, PDF com OCR e camadas', shortcut: settings.studioShortcut, icon: Images, tone: 'studio', action: () => setView('studio') },
@@ -451,11 +456,14 @@ function CaptureOverlay(): JSX.Element {
   const [selectedRect, setSelectedRect] = useState<CaptureRect | null>(null)
   const [tool, setTool] = useState<EditorTool>('select')
   const [openMenu, setOpenMenu] = useState<ToolbarMenu>(null)
-  const [paletteName, setPaletteName] = useState<keyof typeof palettes>('Snagit')
+  const [paletteName, setPaletteName] = useState<keyof typeof palettes>('Destaque')
   const [userPalettes, setUserPalettes] = useState<ColorLabPalette[]>([])
   const [color, setColor] = useState('#ef4444')
   const [size, setSize] = useState(4)
-  const [arrowStyle, setArrowStyle] = useState<ArrowStyle>('snagit')
+  const [arrowStyle, setArrowStyle] = useState<ArrowStyle>('gcp-pro')
+  const [curveDirection, setCurveDirection] = useState<1 | -1>(1)
+  const [autoConnect, setAutoConnect] = useState(true)
+  const [hoveredAnchor, setHoveredAnchor] = useState<AnchorPoint | null>(null)
   const [lineStyle, setLineStyle] = useState<StrokeLineStyle>('solid')
   const [strokeShadow, setStrokeShadow] = useState(true)
   const [shapeFill, setShapeFill] = useState<ShapeFillMode>('none')
@@ -618,7 +626,10 @@ function CaptureOverlay(): JSX.Element {
       if (saved.paletteName && palettes[saved.paletteName]) setPaletteName(saved.paletteName)
       if (saved.color) setColor(saved.color)
       if (saved.size) setSize(saved.size)
-      if (saved.arrowStyle) setArrowStyle(saved.arrowStyle)
+      if (saved.arrowStyle) {
+        const allowed: ArrowStyle[] = ['gcp-pro', 'curved', 's-curve', 'elbow', 'classic', 'stealth', 'wide', 'double', 'open']
+        setArrowStyle(allowed.includes(saved.arrowStyle) ? saved.arrowStyle : 'gcp-pro')
+      }
       if (saved.lineStyle) setLineStyle(saved.lineStyle)
       if (typeof saved.strokeShadow === 'boolean') setStrokeShadow(saved.strokeShadow)
       if (saved.shapeFill) setShapeFill(saved.shapeFill)
@@ -732,6 +743,17 @@ function CaptureOverlay(): JSX.Element {
       }
 
       if (eventMatchesShortcut(event, settings.cancelShortcut)) {
+        if (pendingText) {
+          setPendingText(null)
+          return
+        }
+        if (openMenu !== null) {
+          setOpenMenu(null)
+          if (selectedRect && !toolbarDrag) {
+            setToolbarPosition(getToolbarPositionForRect(selectedRect, false))
+          }
+          return
+        }
         void window.gcpshot.cancelCapture()
         return
       }
@@ -814,7 +836,7 @@ function CaptureOverlay(): JSX.Element {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [language, ocrModalImage, ocrScanning, payload, pendingText, redoStack, selectedRect, settings, settingsOpen])
+  }, [language, ocrModalImage, ocrScanning, openMenu, payload, pendingText, redoStack, selectedRect, settings, settingsOpen, toolbarDrag])
 
   function chooseTool(nextTool: EditorTool): void {
     setTool((currentTool) => {
@@ -968,14 +990,20 @@ function CaptureOverlay(): JSX.Element {
 
     if (tool === 'text' || tool === 'bubble' || tool === 'cursorHighlight' || tool === 'cursorSpotlight') return null
 
+    const startAnchor = tool === 'arrow' && autoConnect ? findNearestAnchor(point, actions, 30) : null
+    const startPoint = startAnchor ? { x: startAnchor.x, y: startAnchor.y } : point
+
     return {
       id: crypto.randomUUID(),
       tool,
       color,
       size: tool === 'blur' || tool === 'pixelate' ? privacyIntensity : size,
-      from: point,
-      to: point,
+      from: startPoint,
+      to: startPoint,
       arrowStyle: tool === 'arrow' ? arrowStyle : undefined,
+      curveDirection: tool === 'arrow' ? curveDirection : undefined,
+      curveAmount: tool === 'arrow' ? 0.28 : undefined,
+      fromAnchor: startAnchor ? { actionId: startAnchor.actionId, side: startAnchor.side } : undefined,
       lineStyle: tool === 'arrow' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || tool === 'star' ? lineStyle : undefined,
       strokeShadow: tool === 'arrow' || tool === 'line' || tool === 'rect' || tool === 'ellipse' || tool === 'star' ? strokeShadow : undefined,
       shapeFill: tool === 'rect' || tool === 'ellipse' || tool === 'star' ? shapeFill : undefined,
@@ -1020,6 +1048,13 @@ function CaptureOverlay(): JSX.Element {
   function onMouseDown(event: React.MouseEvent<HTMLDivElement>): void {
     if (event.button !== 0) {
       return
+    }
+
+    if (openMenu !== null) {
+      setOpenMenu(null)
+      if (selectedRect && !toolbarDrag) {
+        repositionToolbar(selectedRect, false)
+      }
     }
 
     const point = { x: event.clientX, y: event.clientY }
@@ -1150,6 +1185,13 @@ function CaptureOverlay(): JSX.Element {
       setSelectionHoverHandle(null)
     }
 
+    if (selectedRect && tool === 'arrow' && autoConnect) {
+      const nearest = findNearestAnchor(point, actions, 30, draftAction?.id)
+      setHoveredAnchor(nearest)
+    } else if (hoveredAnchor) {
+      setHoveredAnchor(null)
+    }
+
     if (movingLast) {
       const point = { x: event.clientX, y: event.clientY }
       const dx = point.x - movingLast.point.x
@@ -1159,7 +1201,8 @@ function CaptureOverlay(): JSX.Element {
           return currentActions
         }
 
-        return [...currentActions.slice(0, -1), translateAction(movingLast.action, dx, dy)]
+        const moved = [...currentActions.slice(0, -1), translateAction(movingLast.action, dx, dy)]
+        return syncConnectedArrows(moved)
       })
       return
     }
@@ -1178,6 +1221,18 @@ function CaptureOverlay(): JSX.Element {
 
         if (currentDraft.tool === 'text' || currentDraft.tool === 'bubble' || currentDraft.tool === 'stamp' || currentDraft.tool === 'numStamp') {
           return currentDraft
+        }
+
+        if (currentDraft.tool === 'arrow' && autoConnect) {
+          const endAnchor = findNearestAnchor(point, actions, 30, currentDraft.id)
+          if (endAnchor && endAnchor.actionId !== currentDraft.fromAnchor?.actionId) {
+            return {
+              ...currentDraft,
+              to: { x: endAnchor.x, y: endAnchor.y },
+              toAnchor: { actionId: endAnchor.actionId, side: endAnchor.side }
+            }
+          }
+          return { ...currentDraft, to: point, toAnchor: undefined }
         }
 
         return { ...currentDraft, to: point }
@@ -1648,9 +1703,13 @@ function CaptureOverlay(): JSX.Element {
         color: action.color,
         size: action.size,
         scale,
-        style: action.arrowStyle ?? 'snagit',
+        style: action.arrowStyle ?? 'gcp-pro',
         lineStyle: action.lineStyle,
-        shadow: action.strokeShadow !== false
+        shadow: action.strokeShadow !== false,
+        curveDirection: action.curveDirection,
+        curveAmount: action.curveAmount,
+        fromSide: action.fromAnchor?.side,
+        toSide: action.toAnchor?.side
       })
       context.restore()
       return
@@ -2126,7 +2185,7 @@ function CaptureOverlay(): JSX.Element {
       {selectedRect && (
         <svg className="annotation-layer">
           <defs>
-            <filter id="snagit-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <filter id="gcp-drop-shadow" x="-30%" y="-30%" width="160%" height="160%">
               <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#000000" floodOpacity="0.44" />
             </filter>
             <pattern id="pixel-pattern" width="12" height="12" patternUnits="userSpaceOnUse">
@@ -2148,7 +2207,7 @@ function CaptureOverlay(): JSX.Element {
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   strokeWidth={action.size}
-                  filter={!action.highlightMode && action.strokeShadow ? 'url(#snagit-shadow)' : undefined}
+                  filter={!action.highlightMode && action.strokeShadow ? 'url(#gcp-drop-shadow)' : undefined}
                 />
               )
             }
@@ -2160,7 +2219,7 @@ function CaptureOverlay(): JSX.Element {
               const padY = textBg === 'pill' ? 7 : 8
               const boxH = action.size + padY * 2
               return (
-                <g key={action.id} filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}>
+                <g key={action.id} filter={action.strokeShadow !== false ? 'url(#gcp-drop-shadow)' : undefined}>
                   {textBg !== 'none' && (
                     <rect
                       x={action.at.x - padX}
@@ -2197,7 +2256,7 @@ function CaptureOverlay(): JSX.Element {
                   : 'rgba(255,255,255,0.96)'
 
               return (
-                <g key={action.id} filter="url(#snagit-shadow)">
+                <g key={action.id} filter="url(#gcp-drop-shadow)">
                   <rect
                     x={x}
                     y={y}
@@ -2253,7 +2312,7 @@ function CaptureOverlay(): JSX.Element {
               const radius = Math.max(16, action.size * 4)
               const style = action.numStampStyle ?? 'circle'
               return (
-                <g key={action.id} filter="url(#snagit-shadow)">
+                <g key={action.id} filter="url(#gcp-drop-shadow)">
                   {style === 'rounded' ? (
                     <rect
                       x={action.at.x - radius}
@@ -2330,7 +2389,7 @@ function CaptureOverlay(): JSX.Element {
                   strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                   strokeWidth={action.size}
                   rx={action.cornerRadius ?? 6}
-                  filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
+                  filter={action.strokeShadow !== false ? 'url(#gcp-drop-shadow)' : undefined}
                 />
               )
             }
@@ -2359,7 +2418,7 @@ function CaptureOverlay(): JSX.Element {
                   strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                   strokeLinejoin="round"
                   strokeWidth={action.size}
-                  filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
+                  filter={action.strokeShadow !== false ? 'url(#gcp-drop-shadow)' : undefined}
                 />
               )
             }
@@ -2450,7 +2509,7 @@ function CaptureOverlay(): JSX.Element {
                   stroke={action.color}
                   strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                   strokeWidth={action.size}
-                  filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
+                  filter={action.strokeShadow !== false ? 'url(#gcp-drop-shadow)' : undefined}
                 />
               )
             }
@@ -2461,12 +2520,12 @@ function CaptureOverlay(): JSX.Element {
             }
 
             if (action.tool === 'arrow') {
-              const style = action.arrowStyle ?? 'snagit'
-              const shadowFilter = action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined
+              const style = action.arrowStyle ?? 'gcp-pro'
+              const shadowFilter = action.strokeShadow !== false ? 'url(#gcp-drop-shadow)' : undefined
 
-              if (style === 'snagit' || style === 'wide') {
-                const pts = style === 'snagit'
-                  ? buildSnagitArrowPolygon(action.from, action.to, action.size, 1)
+              if (style === 'gcp-pro' || style === 'wide') {
+                const pts = style === 'gcp-pro'
+                  ? buildGcpProArrowPolygon(action.from, action.to, action.size, 1)
                   : buildWideArrowPolygon(action.from, action.to, action.size, 1)
                 if (!pts.length) return null
                 return (
@@ -2482,13 +2541,7 @@ function CaptureOverlay(): JSX.Element {
                 )
               }
 
-              const angle = Math.atan2(action.to.y - action.from.y, action.to.x - action.from.x)
               const headLen = Math.max(18, action.size * 4.2)
-              const shaftEndX = style === 'open' ? action.to.x : action.to.x - Math.cos(angle) * (headLen * 0.65)
-              const shaftEndY = style === 'open' ? action.to.y : action.to.y - Math.sin(angle) * (headLen * 0.65)
-              const shaftStartX = style === 'double' ? action.from.x + Math.cos(angle) * (headLen * 0.65) : action.from.x
-              const shaftStartY = style === 'double' ? action.from.y + Math.sin(angle) * (headLen * 0.65) : action.from.y
-
               const headPoints = (tip: Point, ang: number, stealth: boolean) => {
                 const spread = stealth ? Math.PI / 8 : Math.PI / 6.2
                 const notch = stealth ? 0.62 : 0.78
@@ -2497,6 +2550,49 @@ function CaptureOverlay(): JSX.Element {
                 const r = { x: tip.x - headLen * Math.cos(ang + spread), y: tip.y - headLen * Math.sin(ang + spread) }
                 return `${tip.x},${tip.y} ${l.x},${l.y} ${n.x},${n.y} ${r.x},${r.y}`
               }
+
+              if (style === 'curved' || style === 's-curve' || style === 'elbow') {
+                const geom = buildCurvedArrowGeometry(
+                  action.from,
+                  action.to,
+                  style,
+                  action.curveDirection ?? 1,
+                  action.curveAmount ?? 0.28,
+                  action.fromAnchor?.side,
+                  action.toAnchor?.side
+                )
+                return (
+                  <g key={action.id} filter={shadowFilter}>
+                    {action.strokeShadow !== false && (
+                      <path
+                        d={geom.svgPath}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.85)"
+                        strokeWidth={action.size + 2.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
+                      />
+                    )}
+                    <path
+                      d={geom.svgPath}
+                      fill="none"
+                      stroke={action.color}
+                      strokeWidth={action.size}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
+                    />
+                    <polygon points={headPoints(action.to, geom.endAngle, false)} fill={action.color} />
+                  </g>
+                )
+              }
+
+              const angle = Math.atan2(action.to.y - action.from.y, action.to.x - action.from.x)
+              const shaftEndX = style === 'open' ? action.to.x : action.to.x - Math.cos(angle) * (headLen * 0.65)
+              const shaftEndY = style === 'open' ? action.to.y : action.to.y - Math.sin(angle) * (headLen * 0.65)
+              const shaftStartX = style === 'double' ? action.from.x + Math.cos(angle) * (headLen * 0.65) : action.from.x
+              const shaftStartY = style === 'double' ? action.from.y + Math.sin(angle) * (headLen * 0.65) : action.from.y
 
               return (
                 <g key={action.id} filter={shadowFilter}>
@@ -2542,7 +2638,19 @@ function CaptureOverlay(): JSX.Element {
                 strokeLinecap="round"
                 strokeDasharray={svgDashArrayForLineStyle(action.lineStyle, action.size)}
                 strokeWidth={action.size}
-                filter={action.strokeShadow !== false ? 'url(#snagit-shadow)' : undefined}
+                filter={action.strokeShadow !== false ? 'url(#gcp-drop-shadow)' : undefined}
+              />
+            )
+          })}
+          {tool === 'arrow' && autoConnect && getAllConnectorAnchors(actions, draftAction?.id).map((anchor) => {
+            const active = hoveredAnchor?.actionId === anchor.actionId && hoveredAnchor?.side === anchor.side
+            return (
+              <circle
+                key={`${anchor.actionId}-${anchor.side}`}
+                className={active ? 'connector-anchor-dot active' : 'connector-anchor-dot'}
+                cx={anchor.x}
+                cy={anchor.y}
+                r={active ? 7 : 4.2}
               />
             )
           })}
@@ -2763,7 +2871,7 @@ function CaptureOverlay(): JSX.Element {
                   <div className="toolbar-popover thickness-popover toolbar-popover-up">
                     <span className="range-label">{t(language, 'toolThickness')} · {size}px</span>
                     <div className="thickness-dots">
-                      {[2, 4, 6, 10, 14].map((preset) => (
+                      {[2, 4, 6, 10, 16].map((preset) => (
                         <button
                           key={preset}
                           type="button"
@@ -2771,15 +2879,15 @@ function CaptureOverlay(): JSX.Element {
                           onClick={() => setSize(preset)}
                           title={`${preset}px`}
                         >
-                          <i style={{ width: Math.min(18, preset + 3), height: Math.min(18, preset + 3) }} />
+                          <i style={{ width: Math.min(18, preset + 2), height: Math.min(18, preset + 2) }} />
                         </button>
                       ))}
                     </div>
                     <input
                       className="size-slider"
                       type="range"
-                      min="2"
-                      max="18"
+                      min="1"
+                      max="24"
                       value={size}
                       onChange={(event) => setSize(Number(event.currentTarget.value))}
                     />
@@ -2859,7 +2967,10 @@ function CaptureOverlay(): JSX.Element {
               tool={tool}
               language={language}
               color={color}
+              size={size}
               arrowStyle={arrowStyle}
+              curveDirection={curveDirection}
+              autoConnect={autoConnect}
               lineStyle={lineStyle}
               strokeShadow={strokeShadow}
               shapeFill={shapeFill}
@@ -2880,7 +2991,10 @@ function CaptureOverlay(): JSX.Element {
               stampTone={stampTone}
               stampSize={stampSize}
               allStampPresets={allStampPresets}
+              onSize={setSize}
               onArrowStyle={setArrowStyle}
+              onFlipCurve={() => setCurveDirection((d) => (d === 1 ? -1 : 1))}
+              onAutoConnect={setAutoConnect}
               onLineStyle={setLineStyle}
               onStrokeShadow={setStrokeShadow}
               onShapeFill={setShapeFill}
@@ -2907,6 +3021,12 @@ function CaptureOverlay(): JSX.Element {
               }}
               onStampSize={setStampSize}
               onSaveStampPreset={saveCurrentStampPreset}
+              onClose={() => {
+                setOpenMenu(null)
+                if (selectedRect && !toolbarDrag) {
+                  setToolbarPosition(getToolbarPositionForRect(selectedRect, false))
+                }
+              }}
             />
           )}
         </div>

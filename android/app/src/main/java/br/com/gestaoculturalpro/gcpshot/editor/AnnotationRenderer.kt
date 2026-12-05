@@ -84,9 +84,9 @@ object AnnotationRenderer {
                 val ey = item.end.y * h
                 val strokePx = item.strokeDp * scale
 
-                if (item.style == ArrowStyle.SNAGIT || item.style == ArrowStyle.WIDE) {
-                    val pts = if (item.style == ArrowStyle.SNAGIT) {
-                        AnnotationGeometry.buildSnagitArrowPolygon(sx, sy, ex, ey, strokePx)
+                if (item.style == ArrowStyle.GCP_PRO || item.style == ArrowStyle.WIDE) {
+                    val pts = if (item.style == ArrowStyle.GCP_PRO) {
+                        AnnotationGeometry.buildGcpProArrowPolygon(sx, sy, ex, ey, strokePx)
                     } else {
                         AnnotationGeometry.buildWideArrowPolygon(sx, sy, ex, ey, strokePx)
                     }
@@ -119,6 +119,72 @@ object AnnotationRenderer {
                         color = item.colorArgb
                     }
                     canvas.drawPath(path, fillPaint)
+                } else if (item.style == ArrowStyle.CURVED || item.style == ArrowStyle.MIND_MAP || item.style == ArrowStyle.ELBOW) {
+                    val dx = ex - sx
+                    val dy = ey - sy
+                    val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                    val headLen = max(24f, strokePx * 4.0f)
+                    val path = Path().apply { moveTo(sx, sy) }
+                    val endAngle: Double
+
+                    when (item.style) {
+                        ArrowStyle.CURVED -> {
+                            val midX = (sx + ex) * 0.5f
+                            val midY = (sy + ey) * 0.5f
+                            val dir = if (item.curveDirection >= 0) 1f else -1f
+                            val offset = max(26f, len * 0.28f)
+                            val cx = midX + (-dy / len) * offset * dir
+                            val cy = midY + (dx / len) * offset * dir
+                            path.quadTo(cx, cy, ex, ey)
+                            endAngle = atan2((ey - cy).toDouble(), (ex - cx).toDouble())
+                        }
+                        ArrowStyle.MIND_MAP -> {
+                            val horiz = kotlin.math.abs(dx) >= kotlin.math.abs(dy)
+                            val tension = (len * 0.45f).coerceIn(36f, 240f)
+                            val cp1x = if (horiz) sx + kotlin.math.sign(dx) * tension else sx
+                            val cp1y = if (horiz) sy else sy + kotlin.math.sign(dy) * tension
+                            val cp2x = if (horiz) ex - kotlin.math.sign(dx) * tension else ex
+                            val cp2y = if (horiz) ey else ey - kotlin.math.sign(dy) * tension
+                            path.cubicTo(cp1x, cp1y, cp2x, cp2y, ex, ey)
+                            endAngle = atan2((ey - cp2y).toDouble(), (ex - cp2x).toDouble())
+                        }
+                        else -> {
+                            val horiz = kotlin.math.abs(dx) >= kotlin.math.abs(dy)
+                            val midX = (sx + ex) * 0.5f
+                            val midY = (sy + ey) * 0.5f
+                            if (horiz) {
+                                path.lineTo(midX, sy)
+                                path.lineTo(midX, ey)
+                                path.lineTo(ex, ey)
+                                endAngle = atan2(0.0, (ex - midX).toDouble())
+                            } else {
+                                path.lineTo(sx, midY)
+                                path.lineTo(ex, midY)
+                                path.lineTo(ex, ey)
+                                endAngle = atan2((ey - midY).toDouble(), 0.0)
+                            }
+                        }
+                    }
+
+                    if (item.withHalo) {
+                        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeCap = Paint.Cap.ROUND
+                            strokeJoin = Paint.Join.ROUND
+                            strokeWidth = strokePx + 3.2f * scale
+                            color = Color.WHITE
+                        }
+                        canvas.drawPath(path, haloPaint)
+                    }
+                    val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeCap = Paint.Cap.ROUND
+                        strokeJoin = Paint.Join.ROUND
+                        strokeWidth = strokePx
+                        color = item.colorArgb
+                    }
+                    canvas.drawPath(path, linePaint)
+                    drawArrowHead(canvas, ex, ey, endAngle, headLen, ArrowStyle.CLASSIC, item.colorArgb, strokePx)
                 } else {
                     val angle = atan2((ey - sy).toDouble(), (ex - sx).toDouble())
                     val headLen = max(24f, strokePx * 4.0f)

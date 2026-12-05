@@ -1,4 +1,4 @@
-import { Highlighter, Pen, RotateCcw, Sparkles } from 'lucide-react'
+import { FlipHorizontal2, Highlighter, Magnet, Pen, RotateCcw, Sparkles, X } from 'lucide-react'
 import type {
   ArrowStyle,
   CaptureAction,
@@ -18,7 +18,10 @@ type Props = {
   tool: EditorTool
   language: AppLanguage
   color: string
+  size: number
   arrowStyle: ArrowStyle
+  curveDirection: 1 | -1
+  autoConnect: boolean
   lineStyle: StrokeLineStyle
   strokeShadow: boolean
   shapeFill: ShapeFillMode
@@ -39,7 +42,10 @@ type Props = {
   stampTone: StampTone
   stampSize: number
   allStampPresets: StampPreset[]
+  onSize: (value: number) => void
   onArrowStyle: (value: ArrowStyle) => void
+  onFlipCurve: () => void
+  onAutoConnect: (value: boolean) => void
   onLineStyle: (value: StrokeLineStyle) => void
   onStrokeShadow: (value: boolean) => void
   onShapeFill: (value: ShapeFillMode) => void
@@ -60,10 +66,14 @@ type Props = {
   onStampLabel: (value: string) => void
   onStampSize: (value: number) => void
   onSaveStampPreset: () => void
+  onClose: () => void
 }
 
 const ARROW_STYLES: ReadonlyArray<{ id: ArrowStyle; label: string }> = [
-  { id: 'snagit', label: 'Snagit' },
+  { id: 'gcp-pro', label: 'GCP Pro' },
+  { id: 'curved', label: 'Curva' },
+  { id: 's-curve', label: 'Mapa Mental' },
+  { id: 'elbow', label: 'Conector' },
   { id: 'classic', label: 'Clássica' },
   { id: 'stealth', label: 'Stealth' },
   { id: 'wide', label: 'Bloco' },
@@ -83,8 +93,10 @@ const SHAPE_FILLS: ReadonlyArray<{ id: ShapeFillMode; label: string }> = [
   { id: 'solid', label: 'Sólido' }
 ]
 
+const STROKE_PRESETS = [2, 4, 6, 10, 16] as const
+
 function ArrowMiniIcon({ style, color }: { style: ArrowStyle; color: string }): JSX.Element {
-  if (style === 'snagit') {
+  if (style === 'gcp-pro') {
     return (
       <svg viewBox="0 0 42 18" className="arrow-mini-svg" aria-hidden="true">
         <polygon
@@ -94,6 +106,30 @@ function ArrowMiniIcon({ style, color }: { style: ArrowStyle; color: string }): 
           strokeWidth="1.2"
           strokeLinejoin="round"
         />
+      </svg>
+    )
+  }
+  if (style === 'curved') {
+    return (
+      <svg viewBox="0 0 42 18" className="arrow-mini-svg" aria-hidden="true">
+        <path d="M 4 14 Q 20 1 35 11" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+        <polygon points="39,13 28,13.5 32.5,9.5 32,4.5" fill={color} />
+      </svg>
+    )
+  }
+  if (style === 's-curve') {
+    return (
+      <svg viewBox="0 0 42 18" className="arrow-mini-svg" aria-hidden="true">
+        <path d="M 4 14 C 17 14, 21 4, 34 4" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+        <polygon points="39,4 30,0.8 32,4 30,7.2" fill={color} />
+      </svg>
+    )
+  }
+  if (style === 'elbow') {
+    return (
+      <svg viewBox="0 0 42 18" className="arrow-mini-svg" aria-hidden="true">
+        <path d="M 4 14 L 18 14 Q 21 14 21 11 L 21 7 Q 21 4 24 4 L 34 4" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
+        <polygon points="39,4 30,0.8 32,4 30,7.2" fill={color} />
       </svg>
     )
   }
@@ -143,6 +179,37 @@ function ArrowMiniIcon({ style, color }: { style: ArrowStyle; color: string }): 
   )
 }
 
+function ThicknessInlineControl({ size, onSize }: { size: number; onSize: (value: number) => void }): JSX.Element {
+  return (
+    <div className="dock-group dock-thickness-group">
+      <span className="dock-group-label">Espessura</span>
+      <div className="dock-segmented">
+        {STROKE_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className={size === preset ? 'dock-pill dock-dot-pill active' : 'dock-pill dock-dot-pill'}
+            onClick={() => onSize(preset)}
+            title={`Espessura ${preset}px`}
+          >
+            <i style={{ width: Math.min(13, preset * 0.75 + 2.5), height: Math.min(13, preset * 0.75 + 2.5) }} />
+          </button>
+        ))}
+      </div>
+      <input
+        className="dock-slider dock-thickness-slider"
+        type="range"
+        min="1"
+        max="24"
+        value={size}
+        aria-label="Espessura do traço"
+        onChange={(event) => onSize(Number(event.currentTarget.value))}
+      />
+      <span className="dock-size-readout">{size}px</span>
+    </div>
+  )
+}
+
 export function CaptureSubOptions(props: Props): JSX.Element {
   const { tool, language, color } = props
 
@@ -168,7 +235,27 @@ export function CaptureSubOptions(props: Props): JSX.Element {
             </div>
           </div>
 
-          {props.arrowStyle !== 'snagit' && props.arrowStyle !== 'wide' && (
+          {props.arrowStyle === 'curved' && (
+            <button
+              type="button"
+              className="dock-pill"
+              onClick={props.onFlipCurve}
+              title="Inverter direção do arco da seta curva"
+            >
+              <FlipHorizontal2 size={13} /> Inverter arco
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={props.autoConnect ? 'dock-pill active' : 'dock-pill'}
+            onClick={() => props.onAutoConnect(!props.autoConnect)}
+            title="Encaixe magnético automático nas bordas de formas, textos e números (ideal para mapas mentais)"
+          >
+            <Magnet size={13} /> Auto-conectar
+          </button>
+
+          {props.arrowStyle !== 'gcp-pro' && props.arrowStyle !== 'wide' && (
             <div className="dock-group">
               <span className="dock-group-label">Traço</span>
               <div className="dock-segmented">
@@ -186,11 +273,13 @@ export function CaptureSubOptions(props: Props): JSX.Element {
             </div>
           )}
 
+          <ThicknessInlineControl size={props.size} onSize={props.onSize} />
+
           <button
             type="button"
             className={props.strokeShadow ? 'dock-pill active' : 'dock-pill'}
             onClick={() => props.onStrokeShadow(!props.strokeShadow)}
-            title="Sombra e contorno de destaque estilo Snagit"
+            title="Sombra e contorno de destaque em alto contraste"
           >
             <Sparkles size={13} /> Sombra &amp; Borda
           </button>
@@ -215,6 +304,7 @@ export function CaptureSubOptions(props: Props): JSX.Element {
               <Highlighter size={13} /> Marca-texto
             </button>
           </div>
+          <ThicknessInlineControl size={props.size} onSize={props.onSize} />
           <button
             type="button"
             className={props.strokeShadow ? 'dock-pill active' : 'dock-pill'}
@@ -259,6 +349,7 @@ export function CaptureSubOptions(props: Props): JSX.Element {
               ))}
             </div>
           </div>
+          <ThicknessInlineControl size={props.size} onSize={props.onSize} />
           {tool === 'rect' && (
             <label className="dock-slider-row">
               <span>Cantos: {props.rectCornerRadius}px</span>
@@ -303,6 +394,7 @@ export function CaptureSubOptions(props: Props): JSX.Element {
               ))}
             </div>
           </div>
+          <ThicknessInlineControl size={props.size} onSize={props.onSize} />
           <button
             type="button"
             className={props.strokeShadow ? 'dock-pill active' : 'dock-pill'}
@@ -334,6 +426,7 @@ export function CaptureSubOptions(props: Props): JSX.Element {
               ))}
             </div>
           </div>
+          <ThicknessInlineControl size={props.size} onSize={props.onSize} />
           <span className="dock-counter-badge">Próximo: #{props.nextNumStamp}</span>
           <button type="button" className="dock-pill" onClick={props.onResetNumStamp} title="Reiniciar numeração em 1">
             <RotateCcw size={13} /> Reiniciar #1
@@ -496,6 +589,16 @@ export function CaptureSubOptions(props: Props): JSX.Element {
           </button>
         </>
       )}
+
+      <button
+        type="button"
+        className="dock-close-btn"
+        onClick={props.onClose}
+        title="Recolher opções (Esc ou clique fora)"
+        aria-label="Recolher opções"
+      >
+        <X size={13} />
+      </button>
     </div>
   )
 }
