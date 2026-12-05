@@ -117,20 +117,39 @@ object GitHubUpdater {
             val version = root.optString("version").ifBlank { fallbackTag.removePrefix("v") }
             val tag = root.optString("tag").ifBlank { fallbackTag }
             val notes = root.optString("notes", "")
-            val assetsObj = root.optJSONObject("assets") ?: return null
-            val names = buildList {
-                val keys = assetsObj.keys()
-                while (keys.hasNext()) add(keys.next())
+
+            var apkName: String? = null
+            var sha: String? = null
+
+            val assetsArr = root.optJSONArray("assets")
+            if (assetsArr != null) {
+                val entries = buildList {
+                    for (i in 0 until assetsArr.length()) {
+                        assetsArr.optJSONObject(i)?.let { add(it) }
+                    }
+                }
+                val matchedName = matchAndroidApk(entries.map { it.optString("name") }) ?: return null
+                val matchedObj = entries.firstOrNull { it.optString("name") == matchedName }
+                apkName = matchedName
+                sha = matchedObj?.optString("sha256")?.takeIf { it.isNotBlank() }
+            } else {
+                val assetsObj = root.optJSONObject("assets") ?: return null
+                val names = buildList {
+                    val keys = assetsObj.keys()
+                    while (keys.hasNext()) add(keys.next())
+                }
+                val matchedName = matchAndroidApk(names) ?: return null
+                apkName = matchedName
+                sha = assetsObj.optJSONObject(matchedName)?.optString("sha256")?.takeIf { it.isNotBlank() }
             }
-            val apkName = matchAndroidApk(names) ?: return null
-            val assetEntry = assetsObj.optJSONObject(apkName)
-            val sha = assetEntry?.optString("sha256")?.takeIf { it.isNotBlank() }
+
+            val finalName = apkName ?: return null
             AndroidUpdateInfo(
                 version = version,
                 tag = tag,
                 notes = notes,
-                assetName = apkName,
-                downloadUrl = "https://github.com/$REPO/releases/download/$tag/$apkName",
+                assetName = finalName,
+                downloadUrl = "https://github.com/$REPO/releases/download/$tag/$finalName",
                 expectedSha256 = sha,
                 releaseUrl = "https://github.com/$REPO/releases/tag/$tag"
             )

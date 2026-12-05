@@ -36,10 +36,10 @@ class GcpShotAndroidUnitTest {
               "version": "0.9.0",
               "tag": "v0.9.0",
               "notes": "Lancamento v0.9.0",
-              "assets": {
-                "GCPShot-0.9.0-Windows-x64.exe": { "sha256": "aaa", "size": 100 },
-                "GCPShot-0.9.0-Android.apk": { "sha256": "deadbeef1234", "size": 200 }
-              }
+              "assets": [
+                { "name": "GCPShot-0.9.0-Windows-x64.exe", "sha256": "aaa", "size": 100 },
+                { "name": "GCPShot-0.9.0-Android.apk", "sha256": "deadbeef1234", "size": 200 }
+              ]
             }
         """.trimIndent()
         val info = GitHubUpdater.parseManifest(manifest, "v0.9.0")
