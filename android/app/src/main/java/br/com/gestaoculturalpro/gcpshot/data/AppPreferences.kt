@@ -90,6 +90,49 @@ enum class TouchGestureMode(val id: String, val title: String, val subtitle: Str
     }
 }
 
+enum class BubbleColor(val id: String, val title: String, val fillArgb: Long, val strokeArgb: Long) {
+    VIOLET("violet", "Violeta GCP", 0xFF161428, 0xFF8B5CF6),
+    MIDNIGHT("midnight", "Grafite", 0xFF111318, 0xFF6B7280),
+    SNOW("snow", "Claro", 0xFFF8FAFC, 0xFF6D4AFF),
+    OCEAN("ocean", "Oceano", 0xFF0B1E3A, 0xFF38BDF8),
+    EMERALD("emerald", "Esmeralda", 0xFF062A22, 0xFF10B981),
+    ROSE("rose", "Rosa", 0xFF2A0B1C, 0xFFEC4899);
+
+    companion object {
+        fun fromId(id: String?): BubbleColor = entries.firstOrNull { it.id == id } ?: VIOLET
+    }
+}
+
+enum class BubbleLongPressAction(val id: String, val title: String) {
+    EXPAND_MENU("menu", "Expandir menu de ações"),
+    OCR("ocr", "Capturar e extrair texto (OCR)");
+
+    companion object {
+        fun fromId(id: String?): BubbleLongPressAction = entries.firstOrNull { it.id == id } ?: EXPAND_MENU
+    }
+}
+
+/** Visual and behaviour options of the floating capture button. */
+data class BubbleStyle(
+    val sizeDp: Int = 52,
+    val activeOpacity: Int = 92,
+    val idleOpacity: Int = 45,
+    val idleFadeSeconds: Int = 3,
+    val autoDock: Boolean = true,
+    val dockDelaySeconds: Int = 8,
+    val colorId: String = BubbleColor.VIOLET.id,
+    val longPressAction: BubbleLongPressAction = BubbleLongPressAction.EXPAND_MENU,
+    val snapToEdge: Boolean = true
+) {
+    fun normalized(): BubbleStyle = copy(
+        sizeDp = sizeDp.coerceIn(36, 76),
+        activeOpacity = activeOpacity.coerceIn(30, 100),
+        idleOpacity = idleOpacity.coerceIn(10, 100).coerceAtMost(activeOpacity.coerceIn(30, 100)),
+        idleFadeSeconds = idleFadeSeconds.coerceIn(0, 60),
+        dockDelaySeconds = dockDelaySeconds.coerceIn(2, 120)
+    )
+}
+
 data class SavedPalette(
     val id: String,
     val name: String,
@@ -105,7 +148,8 @@ data class AppSettingsState(
     val shakeToCaptureEnabled: Boolean = false,
     val interceptSystemScreenshots: Boolean = true,
     val autoCopyOcr: Boolean = true,
-    val autoCheckUpdates: Boolean = true
+    val autoCheckUpdates: Boolean = true,
+    val bubbleStyle: BubbleStyle = BubbleStyle()
 )
 
 class AppPreferences(context: Context) {
@@ -115,6 +159,18 @@ class AppPreferences(context: Context) {
 
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettingsState> = _settings.asStateFlow()
+
+    // Keeps every AppPreferences instance (activity, overlay service, accessibility service) in sync
+    // with changes made elsewhere, so new settings apply immediately without restarting services.
+    private val changeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != KEY_PALETTES && key?.startsWith(KEY_BUBBLE_POS_PREFIX) != true) {
+            _settings.value = loadSettings()
+        }
+    }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(changeListener)
+    }
 
     private val _palettes = MutableStateFlow(loadPalettes())
     val palettes: StateFlow<List<SavedPalette>> = _palettes.asStateFlow()
@@ -128,12 +184,25 @@ class AppPreferences(context: Context) {
         shakeToCaptureEnabled = prefs.getBoolean(KEY_SHAKE_CAPTURE, false),
         interceptSystemScreenshots = prefs.getBoolean(KEY_INTERCEPT_SCREENSHOTS, true),
         autoCopyOcr = prefs.getBoolean(KEY_AUTO_COPY_OCR, true),
-        autoCheckUpdates = prefs.getBoolean(KEY_AUTO_UPDATES, true)
+        autoCheckUpdates = prefs.getBoolean(KEY_AUTO_UPDATES, true),
+        bubbleStyle = BubbleStyle(
+            sizeDp = prefs.getInt(KEY_BUBBLE_SIZE, 52),
+            activeOpacity = prefs.getInt(KEY_BUBBLE_OPACITY, 92),
+            idleOpacity = prefs.getInt(KEY_BUBBLE_IDLE_OPACITY, 45),
+            idleFadeSeconds = prefs.getInt(KEY_BUBBLE_IDLE_FADE, 3),
+            autoDock = prefs.getBoolean(KEY_BUBBLE_AUTO_DOCK, true),
+            dockDelaySeconds = prefs.getInt(KEY_BUBBLE_DOCK_DELAY, 8),
+            colorId = prefs.getString(KEY_BUBBLE_COLOR, BubbleColor.VIOLET.id) ?: BubbleColor.VIOLET.id,
+            longPressAction = BubbleLongPressAction.fromId(prefs.getString(KEY_BUBBLE_LONG_PRESS, null)),
+            snapToEdge = prefs.getBoolean(KEY_BUBBLE_SNAP, true)
+        ).normalized()
     )
 
     fun updateSettings(transform: (AppSettingsState) -> AppSettingsState) {
-        val next = transform(_settings.value)
+        val transformed = transform(_settings.value)
+        val next = transformed.copy(bubbleStyle = transformed.bubbleStyle.normalized())
         _settings.value = next
+        val bubble = next.bubbleStyle
         prefs.edit()
             .putString(KEY_THEME, next.themeId)
             .putString(KEY_SHORTCUT_MODE, next.shortcutMode.id)
@@ -144,7 +213,38 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_INTERCEPT_SCREENSHOTS, next.interceptSystemScreenshots)
             .putBoolean(KEY_AUTO_COPY_OCR, next.autoCopyOcr)
             .putBoolean(KEY_AUTO_UPDATES, next.autoCheckUpdates)
+            .putInt(KEY_BUBBLE_SIZE, bubble.sizeDp)
+            .putInt(KEY_BUBBLE_OPACITY, bubble.activeOpacity)
+            .putInt(KEY_BUBBLE_IDLE_OPACITY, bubble.idleOpacity)
+            .putInt(KEY_BUBBLE_IDLE_FADE, bubble.idleFadeSeconds)
+            .putBoolean(KEY_BUBBLE_AUTO_DOCK, bubble.autoDock)
+            .putInt(KEY_BUBBLE_DOCK_DELAY, bubble.dockDelaySeconds)
+            .putString(KEY_BUBBLE_COLOR, bubble.colorId)
+            .putString(KEY_BUBBLE_LONG_PRESS, bubble.longPressAction.id)
+            .putBoolean(KEY_BUBBLE_SNAP, bubble.snapToEdge)
             .apply()
+    }
+
+    /** Last bubble position as fractions of the screen (survives rotation and restarts). */
+    fun loadBubblePosition(): Triple<Float, Float, Boolean> = Triple(
+        prefs.getFloat(KEY_BUBBLE_POS_X, 1f),
+        prefs.getFloat(KEY_BUBBLE_POS_Y, 0.42f),
+        prefs.getBoolean(KEY_BUBBLE_POS_DOCKED, false)
+    )
+
+    fun saveBubblePosition(xFraction: Float, yFraction: Float, docked: Boolean) {
+        prefs.edit()
+            .putFloat(KEY_BUBBLE_POS_X, xFraction.coerceIn(0f, 1f))
+            .putFloat(KEY_BUBBLE_POS_Y, yFraction.coerceIn(0f, 1f))
+            .putBoolean(KEY_BUBBLE_POS_DOCKED, docked)
+            .apply()
+    }
+
+    /** Last update version already announced by notification (avoids repeating the same alert). */
+    fun lastNotifiedUpdate(): String? = prefs.getString(KEY_LAST_NOTIFIED_UPDATE, null)
+
+    fun markUpdateNotified(version: String) {
+        prefs.edit().putString(KEY_LAST_NOTIFIED_UPDATE, version).apply()
     }
 
     fun getCapturesDirectory(): File = capturesDir
@@ -230,5 +330,19 @@ class AppPreferences(context: Context) {
         private const val KEY_AUTO_COPY_OCR = "auto_copy_ocr"
         private const val KEY_AUTO_UPDATES = "auto_updates"
         private const val KEY_PALETTES = "saved_palettes_json"
+        private const val KEY_BUBBLE_SIZE = "bubble_size_dp"
+        private const val KEY_BUBBLE_OPACITY = "bubble_opacity"
+        private const val KEY_BUBBLE_IDLE_OPACITY = "bubble_idle_opacity"
+        private const val KEY_BUBBLE_IDLE_FADE = "bubble_idle_fade_s"
+        private const val KEY_BUBBLE_AUTO_DOCK = "bubble_auto_dock"
+        private const val KEY_BUBBLE_DOCK_DELAY = "bubble_dock_delay_s"
+        private const val KEY_BUBBLE_COLOR = "bubble_color"
+        private const val KEY_BUBBLE_LONG_PRESS = "bubble_long_press"
+        private const val KEY_BUBBLE_SNAP = "bubble_snap_edge"
+        private const val KEY_BUBBLE_POS_PREFIX = "bubble_pos_"
+        private const val KEY_BUBBLE_POS_X = "bubble_pos_x"
+        private const val KEY_BUBBLE_POS_Y = "bubble_pos_y"
+        private const val KEY_BUBBLE_POS_DOCKED = "bubble_pos_docked"
+        private const val KEY_LAST_NOTIFIED_UPDATE = "last_notified_update"
     }
 }

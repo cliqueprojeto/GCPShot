@@ -140,15 +140,28 @@ jobs:
           GCPSHOT_KEYSTORE_PASSWORD: ${{ secrets.GCPSHOT_KEYSTORE_PASSWORD }}
           GCPSHOT_KEY_ALIAS: ${{ secrets.GCPSHOT_KEY_ALIAS }}
           GCPSHOT_KEY_PASSWORD: ${{ secrets.GCPSHOT_KEY_PASSWORD }}
+          # Never publish a debug-signed APK: it cannot update installed copies and is flagged by Play Protect.
+          GCPSHOT_REQUIRE_RELEASE_SIGNING: '1'
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleRelease --no-daemon
+      - name: Verify APK signature, certificate and alignment
+        run: |
+          version=$(node -p "require('./package.json').version")
+          bash scripts/verify-android-apk.sh android/app/build/outputs/apk/release/app-release.apk "$version"
       - name: Stage versioned Android APK
         run: |
           version=$(node -p "require('./package.json').version")
           mkdir -p release/android
           cp android/app/build/outputs/apk/release/app-release.apk "release/android/GCPShot-${version}-Android.apk"
           ls -lh release/android
+          {
+            echo "### APK Android verificado"
+            echo ""
+            echo "- Arquivo: \`GCPShot-${version}-Android.apk\`"
+            echo "- SHA-256 do arquivo: \`$(sha256sum "release/android/GCPShot-${version}-Android.apk" | cut -d' ' -f1)\`"
+            echo "- Certificado de assinatura (SHA-256): \`$(cat android/signing-cert.sha256)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: GCPShot-android

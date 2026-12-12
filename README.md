@@ -41,6 +41,7 @@ Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu
 
 | Versão | Destaques |
 |---|---|
+| **0.9.3** | **Costura de Página Inteira refeita e pixel-exata** (Android e Desktop): emenda no ponto idêntico entre as telas, sem repetição nem cortes, cabeçalho e rodapé fixos uma única vez e parada segura quando não há certeza do alinhamento; **Android**: rolagem controlada sem "arrastão" que pulava conteúdo, **botão flutuante personalizável** (tamanho, 6 cores, opacidade em uso e em repouso, recolher na borda automaticamente, encaixe lateral e **menu expansível** com Capturar · Página inteira · OCR · Live Color), **botão, menu e faixas de gesto nunca mais aparecem nas capturas**, painel de Configurações Rápidas fechado antes do print, **APK com assinatura verificada automaticamente** (v2 + v3 + certificado oficial) e permissões mínimas para evitar o alerta do Play Protect, **atualização em segundo plano com notificação** e instalação por cima conferindo a assinatura |
 | **0.9.2** | **Selecionar, mover, redimensionar, editar, duplicar e excluir qualquer elemento já inserido** (Desktop e Android); **nova modalidade Página Inteira (Rolagem + Costura automática)** com atalho global e acesso direto no Estúdio; **Android**: **Live Color real com lupa de pixels 9×9**, botão flutuante de acessibilidade corrigido, captura direta sem diálogo de compartilhar tela, presença nativa na lista **Compartilhar / Editar no GCPShot**, novos atalhos físicos (**Volume + Liga/Desliga**), **gestos com 2/3/4 dedos, pousar 4 dedos e bordas rápidas (Voltar/Avançar)**, **Desfazer/Refazer ergonômico** e correção do entalhe/barra de status |
 | **0.9.1** | **Sub-barras e popovers que fecham automaticamente ao clicar fora ou com `Esc`**; **setas curvas, Curva S (Mapa Mental) e Conector 90°** com **encaixe magnético automático** que acompanha formas movidas; **controle fino de espessura (`1–24px`)** para formas e desenhos; **paletas exclusivas GCP**; **atualização automática do cache de ícones no Arch/BigLinux/KDE Plasma**; e **APK Android assinado com certificado oficial de release (v1/v2/v3)** |
 | **0.9.0** | **Interface premium & novo ícone oficial**; **8 temas claros e escuros**; **OCR offline embutido** com efeito visual de escaneamento e cópia automática; **PDF pesquisável com OCR**; **Estúdio de Imagem redesenhado** com Moldura e 12 filtros; **tela inteira limpa**; **modal ♡ Apoie (PIX + Stripe)**; e **lançamento do aplicativo nativo para Android** |
@@ -88,8 +89,8 @@ Ações em um clique: **extrair texto (OCR)**, **copiar**, **salvar** (PNG, JPEG
 O **GCPShot Android** (`br.com.gestaoculturalpro.gcpshot`) foi desenvolvido de forma 100% nativa em **Kotlin + Jetpack Compose + Material 3** para substituir a captura limitada padrão do aparelho:
 
 - **Integração total ao Android (Captura Direta sem diálogo)**:
-  - **Botão Flutuante de Acessibilidade** (1 toque = captura direta sem popup de confirmação!) e **Bolha Flutuante** sobre qualquer app (1 toque = capturar; 2 toques = Página Inteira rolando; segurar = OCR automático).
-  - **Página Inteira (Rolagem + Costura automática)**: captura páginas longas do Chrome, documentos e apps rolando automaticamente até o fim com costura pixel-exata.
+  - **Botão Flutuante de Acessibilidade** (1 toque = captura direta sem popup de confirmação!) e **Bolha Flutuante personalizável** sobre qualquer app (1 toque = capturar; 2 toques = Página Inteira rolando; segurar = **menu expansível** com Capturar, Página inteira, OCR, Live Color e Recolher — ou OCR direto, se preferir). Ajuste **tamanho, cor, opacidade em uso e em repouso**, **recolher automaticamente na borda** e encaixe lateral em **Ajustes → Personalizar botão flutuante**. O botão, o menu e as faixas de gesto são **removidos da tela antes de cada captura** e nunca aparecem na imagem.
+  - **Página Inteira (Rolagem + Costura automática)**: rola com arraste controlado (sem inércia, nada é pulado) e alinha cada tela pixel a pixel sobre toda a área em comum; a emenda é feita na linha idêntica entre as telas, longe de sombras e barras de rolagem, com cabeçalho e rodapé fixos uma única vez.
   - **Aparece no Compartilhar e Abrir com ("Editar no GCPShot")**: ao tirar print com o botão nativo do celular ou abrir uma imagem na Galeria, compartilhe direto para o **GCPShot** para editar e anotar.
   - **Atalhos personalizáveis de botões físicos e gestos multitoque**: *Volume - + Liga/Desliga*, *Volume + + Liga/Desliga*, *Volume+ e Volume- juntos*, *Segurar Volume-*, *Duplo toque Volume+*, *Triplo toque Volume-*, **Deslizar com 2, 3 ou 4 dedos**, **Pousar 4 dedos na tela**, **Deslizar da borda lateral**, **Gestos rápidos nas bordas (Voltar / Avançar)**, *Agitar (Shake)* e *Bloco nas Configurações Rápidas*.
 - **Live Color no Android**: capture a tela ou escolha uma imagem para abrir a **lupa ampliada de pixels 9×9** acima do dedo, copiar o HEX com 1 toque e abrir direto no Color Lab com cálculo WCAG e harmonias.
@@ -97,7 +98,8 @@ O **GCPShot Android** (`br.com.gestaoculturalpro.gcpshot`) foi desenvolvido de f
   - **Desfazer / Refazer estratégico** ao alcance do polegar, **Mover / Redimensionar / Editar / Duplicar / Excluir** qualquer elemento já inserido, traços suavizados por Bézier, setas *GCP Pro*, *Curva*, *Mapa Mental* e *Conector* com encaixe magnético, slider de espessura (`2–18dp`), marca-texto, formas, numeração, mosaico de privacidade e texto em pílula.
 - **OCR offline no aparelho (ML Kit embarcado)**: efeito visual de escaneamento a laser, cópia automática para a área de transferência e exportação em **PDF pesquisável**.
 - **Estúdio móvel, Color Lab, 8 temas claros/escuros e ♡ Apoie (PIX + Stripe)**.
-- **Atualizações diretas pelo GitHub**: assinatura oficial de release (`v1/v2/v3`), notificação dentro do app, download com progresso, validação `SHA-256` e atualização direta sem desinstalar.
+- **Atualizações diretas pelo GitHub**: verificação em segundo plano com **notificação** ("Atualizar agora"), download com progresso, validação `SHA-256` **e conferência do certificado de assinatura** antes de instalar por cima, sem desinstalar e sem perder capturas.
+- **APK oficial verificado automaticamente**: cada versão só é publicada depois de conferida a assinatura `v2 + v3`, o certificado oficial (SHA-256 `D8:3D:68:FA:7F:4E:DB:68:EE:EF:80:85:88:4F:45:91:60:07:6E:E0:9F:F6:E0:36:03:04:AE:02:8F:FD:A8:34`) e o alinhamento de 16 KB. A acessibilidade usa privilégio mínimo: não lê textos nem o conteúdo de outros apps.
 
 ## ⌨️ Atalhos inteligentes
 
@@ -107,8 +109,8 @@ O GCPShot **verifica no seu sistema quais combinações estão livres** antes de
 | --- | --- | --- | --- | --- |
 | Capturar região / tela | `Alt+1` | `Alt+Shift+S` | `Ctrl+Shift+S` | `Vol- + Power` / `Vol+ e Vol-` / Botão Flutuante / Gestos 2–4 dedos |
 | Capturar tela inteira | `Alt+2` | `Alt+Shift+F` | `Ctrl+Shift+F` | Compartilhar print nativo → **Editar no GCPShot** |
-| Página inteira (Rolagem) | `Alt+5` | `Alt+Shift+L` | `Ctrl+Shift+L` | Botão **Página Inteira** / 2 toques na Bolha Flutuante |
-| Capturar texto (OCR) | `Ctrl+Shift+O` | `Ctrl+Shift+O` | `Cmd+Shift+O` | Segurar Bolha Flutuante / Botão OCR |
+| Página inteira (Rolagem) | `Alt+5` | `Alt+Shift+L` | `Ctrl+Shift+L` | Botão **Página Inteira** / 2 toques na Bolha Flutuante / menu da Bolha |
+| Capturar texto (OCR) | `Ctrl+Shift+O` | `Ctrl+Shift+O` | `Cmd+Shift+O` | Menu da Bolha (segurar) / Botão OCR |
 | Abrir o Estúdio | `Alt+3` | `Alt+Shift+E` | `Ctrl+Shift+E` | Aba Estúdio |
 | Live Color | `Alt+4` | `Alt+Shift+C` | `Ctrl+Shift+C` | Aba Cores → **Cor da tela** (Lupa 9×9) |
 
@@ -118,13 +120,22 @@ Baixe o instalador do seu sistema na [página da última versão](https://github
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
-| **Arch, BigLinux, Manjaro** | `gcpshot-0.9.2-1-x86_64.pkg.tar.zst` | Dê dois cliques pelo Pamac (**Instalar pacotes locais**) e confirme. |
-| **Debian 12+, Ubuntu 22.04+, Mint 21+** | `GCPShot-0.9.2-Linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
-| **Fedora, openSUSE** | `GCPShot-0.9.2-Linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
-| **Android 8.0+ (API 26+)** | `GCPShot-0.9.2-Android.apk` | Baixe o APK oficial assinado no celular, toque para instalar e siga o checklist de permissões em **Ajustes**. |
-| **Windows 10 e 11 (x64)** | `GCPShot-0.9.2-Windows-x64.exe` | Dê dois cliques e avance. |
-| **macOS 14+ Apple Silicon** | `GCPShot-0.9.2-macOS-arm64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
-| **macOS 14+ Intel** | `GCPShot-0.9.2-macOS-x64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
+| **Arch, BigLinux, Manjaro** | `gcpshot-0.9.3-1-x86_64.pkg.tar.zst` | Dê dois cliques pelo Pamac (**Instalar pacotes locais**) e confirme. |
+| **Debian 12+, Ubuntu 22.04+, Mint 21+** | `GCPShot-0.9.3-Linux-amd64.deb` | Dê dois cliques e escolha **Instalar**. |
+| **Fedora, openSUSE** | `GCPShot-0.9.3-Linux-x86_64.rpm` | Dê dois cliques e escolha **Instalar**. |
+| **Android 8.0+ (API 26+)** | `GCPShot-0.9.3-Android.apk` | Baixe o APK oficial assinado no celular, toque para instalar e siga o checklist de permissões em **Ajustes**. Se o Play Protect exibir um aviso, toque em **Mais detalhes → Instalar mesmo assim** (veja abaixo). |
+| **Windows 10 e 11 (x64)** | `GCPShot-0.9.3-Windows-x64.exe` | Dê dois cliques e avance. |
+| **macOS 14+ Apple Silicon** | `GCPShot-0.9.3-macOS-arm64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
+| **macOS 14+ Intel** | `GCPShot-0.9.3-macOS-x64.dmg` | Abra o DMG e arraste o GCPShot para **Aplicativos**. |
+
+<details>
+<summary><b>Android: assinatura oficial e aviso do Play Protect</b></summary>
+
+- O APK oficial é assinado por **Bruno Albertini · Gestão Cultural Pro**. Certificado (SHA-256): `D8:3D:68:FA:7F:4E:DB:68:EE:EF:80:85:88:4F:45:91:60:07:6E:E0:9F:F6:E0:36:03:04:AE:02:8F:FD:A8:34` — o mesmo exibido em **Ajustes → Atualizações** dentro do app.
+- Cada release só é publicada depois da verificação automática da assinatura (`apksigner`, esquemas v2 e v3) e do certificado oficial.
+- O Play Protect pode alertar apps instalados fora da Play Store que usam Acessibilidade. O GCPShot usa a Acessibilidade apenas para capturar sem diálogo, ler os atalhos de volume que você escolher e rolar a página na captura longa; ele não lê textos nem o conteúdo de outros apps.
+- As atualizações seguintes são feitas pelo próprio app, por cima da versão instalada, depois de conferir o `SHA-256` e o certificado.
+</details>
 
 <details>
 <summary><b>Instalar pelo terminal (Linux)</b></summary>
@@ -217,7 +228,8 @@ O apoio é voluntário: todas as funções estão disponíveis sem contribuiçã
 - **Curved Arrows, Mind-Map Auto-Connectors & Clean Fullscreen:** 9 arrow styles (*GCP Pro*, *Curved*, *Mind Map S-Curve*, *90° Elbow Connector*, *Classic*, *Stealth*, *Wide*, *Double*, *Open*) with magnetic border snapping that follows moved shapes, fine-grained stroke thickness (`1–24px`), auto-dismissing tool docks on outside click or `Esc`, highlighter, filled shapes, text cards, auto-numbering, magnifier, blur/pixelate, calibrated ruler, and a borderless fullscreen editor.
 - **100% Offline Embedded OCR + Searchable PDF:** laser scan animation, interface-language prioritization, automatic clipboard copy for instant pasting, and visually identical Searchable PDF export.
 - **Redesigned Image Studio:** unified 3-pane workspace with Beautify/Framing gradients, 12 filters, Before/After compare, light & color, crop, clone retouch, background tools, collages, and layers.
-- **8 Light & Dark Themes** and **Native Signed Android App (`GCPShot-0.9.1-Android.apk`)** with floating capture bubble, Quick Settings tile, customizable volume-key combos & shake gesture, automatic system screenshot interception, smooth Bézier touch annotations, offline OCR, Searchable PDF, and direct SHA-256 verified GitHub updates.
+- **Pixel-exact Full-Page (scrolling) capture** on Android and Desktop: frames are aligned over their whole overlap and joined on an identical row — no repeated or missing content, sticky headers/footers printed once.
+- **8 Light & Dark Themes** and **Native Signed Android App (`GCPShot-0.9.3-Android.apk`)** with a customizable floating capture bubble (size, colour, active/idle transparency, auto-collapse to the edge, expandable action menu — never visible in captures), automatically verified APK signature (v2 + v3 + official certificate), background update notifications with in-place install, Quick Settings tile, customizable volume-key combos & shake gesture, automatic system screenshot interception, smooth Bézier touch annotations, offline OCR, Searchable PDF, and direct SHA-256 verified GitHub updates.
 
 Download the installer for your OS from the [latest release](https://github.com/cliqueprojeto/GCPShot/releases/latest). Free software under [GPL-3.0](LICENSE). Developed by **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 
@@ -227,7 +239,8 @@ Download the installer for your OS from the [latest release](https://github.com/
 
 - **Flechas curvas, conectores de Mapas Mentales y pantalla completa limpia:** 9 estilos de flecha (*GCP Pro*, *Curva*, *Mapa Mental*, *Conector 90°*, *Clásica*, *Stealth*, *Bloque*, *Doble*, *Abierta*) con imán automático en los bordes, control de grosor (`1–24px`), sub-barras que se cierran automáticamente al hacer clic fuera o pulsar `Esc`, resaltador, formas con relleno, numeración automática, lupa, desenfoque/pixelado y regla calibrada.
 - **OCR 100% offline + PDF buscable:** animación visual de escaneo, prioridad para el idioma de la interfaz, copia automática al portapapeles y exportación a PDF buscable visualmente idéntico.
-- **Estudio de Imagen rediseñado, 8 temas claros/oscuros y aplicación nativa de Android** firmada oficialmente con actualizaciones directas desde GitHub y verificación SHA-256.
+- **Captura de página completa (desplazamiento) con unión exacta al píxel** en Android y Escritorio: sin contenido repetido ni cortes, cabeceras y pies fijos una sola vez.
+- **Estudio de Imagen rediseñado, 8 temas claros/oscuros y aplicación nativa de Android** con botón flotante personalizable (tamaño, color, transparencia, recoger en el borde y menú expandible, nunca visible en las capturas), firma verificada automáticamente (v2 + v3 + certificado oficial), notificaciones de actualización y actualización directa sin desinstalar con verificación SHA-256 y de la firma.
 
 Descarga el instalador para tu sistema en la [última versión](https://github.com/cliqueprojeto/GCPShot/releases/latest). Software libre bajo [GPL-3.0](LICENSE). Desarrollado por **Bruno Albertini** · [Gestão Cultural Pro](https://www.gestaoculturalpro.com.br).
 

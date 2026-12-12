@@ -96,6 +96,8 @@ import br.com.gestaoculturalpro.gcpshot.ui.theme.GcpShotTheme
 import br.com.gestaoculturalpro.gcpshot.ui.theme.LocalGcpColors
 import br.com.gestaoculturalpro.gcpshot.update.AndroidUpdateInfo
 import br.com.gestaoculturalpro.gcpshot.update.GitHubUpdater
+import br.com.gestaoculturalpro.gcpshot.update.UpdateCheckWorker
+import br.com.gestaoculturalpro.gcpshot.update.UpdateInstaller
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
@@ -106,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private val pendingAutoOcr = mutableStateOf(false)
     private val pendingColorPick = mutableStateOf(false)
     private val pendingCaptureToken = mutableIntStateOf(0)
+    private val pendingStartUpdate = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     incomingAutoOcr = pendingAutoOcr.value,
                     incomingColorPick = pendingColorPick.value,
                     incomingEditorToken = pendingCaptureToken.intValue,
+                    startUpdateToken = pendingStartUpdate.intValue,
                     onConsumeIncomingEditor = {
                         pendingCaptureFile.value = null
                         pendingAutoOcr.value = false
@@ -172,6 +176,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(UpdateCheckWorker.EXTRA_START_UPDATE, false)) {
+            intent.removeExtra(UpdateCheckWorker.EXTRA_START_UPDATE)
+            pendingStartUpdate.intValue += 1
+            return
+        }
         val path = intent.getStringExtra(CaptureCoordinator.EXTRA_IMAGE_PATH)
         if (!path.isNullOrBlank()) {
             val file = File(path)
@@ -211,6 +220,7 @@ private fun GcpShotRootApp(
     incomingAutoOcr: Boolean,
     incomingColorPick: Boolean,
     incomingEditorToken: Int,
+    startUpdateToken: Int,
     onConsumeIncomingEditor: () -> Unit
 ) {
     val context = LocalContext.current
@@ -285,8 +295,29 @@ private fun GcpShotRootApp(
             }
             updateDownloading = false
             result.onSuccess { apkFile ->
-                updateStatusText = "APK validado! Abrindo instalador do Android…"
-                context.startActivity(GitHubUpdater.buildInstallIntent(context, apkFile))
+                val check = UpdateInstaller.verifyDownloadedApk(context, apkFile)
+                check.onFailure { err ->
+                    apkFile.delete()
+                    updateStatusText = "Atualização bloqueada: ${err.message}"
+                    Toast.makeText(context, "Atualização bloqueada: ${err.message}", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                    updateStatusText = "Permita \"Instalar apps desconhecidos\" para o GCPShot e toque em Atualizar novamente."
+                    Toast.makeText(context, updateStatusText, Toast.LENGTH_LONG).show()
+                    runCatching {
+                        context.startActivity(
+                            Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    return@launch
+                }
+                updateStatusText = "APK v${check.getOrNull()?.versionName} verificado (SHA-256 + assinatura digital). Confirme a atualização…"
+                UpdateInstaller.install(context, apkFile).onFailure {
+                    // Fallback: classic installer screen.
+                    runCatching { context.startActivity(GitHubUpdater.buildInstallIntent(context, apkFile)) }
+                }
             }.onFailure { err ->
                 updateStatusText = "Falha ao baixar atualização: ${err.message}"
                 Toast.makeText(context, "Erro ao baixar APK: ${err.message}", Toast.LENGTH_LONG).show()
@@ -312,6 +343,19 @@ private fun GcpShotRootApp(
     LaunchedEffect(Unit) {
         if (settings.autoCheckUpdates) {
             checkUpdatesNow(silent = true)
+        }
+    }
+
+    // "Atualizar agora" tapped in the update notification: find the release and install it.
+    LaunchedEffect(startUpdateToken) {
+        if (startUpdateToken > 0) {
+            val found = availableUpdate ?: GitHubUpdater.checkForUpdate()
+            availableUpdate = found
+            if (found != null) {
+                downloadAndInstall(found)
+            } else {
+                Toast.makeText(context, "GCPShot já está atualizado!", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

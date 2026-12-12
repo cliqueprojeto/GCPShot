@@ -35,6 +35,7 @@ object CaptureCoordinator {
     const val EXTRA_AUTO_OCR = "extra_auto_ocr"
     const val EXTRA_COLOR_PICK = "extra_color_pick"
     private const val CAPTURE_READY_NOTIFICATION_ID = 4119
+    private const val ACTIVITY_EXIT_DELAY_MS = 700L
 
     /**
      * Triggers a screen capture from anywhere.
@@ -52,9 +53,10 @@ object CaptureCoordinator {
         val accessibility = GcpShotAccessibilityService.instance
         if (!forceMediaProjection && accessibility != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (context is Activity) {
-                // Move GCPShot to background first so we capture the underlying app/screen cleanly
+                // Move GCPShot to background first and wait for the task-switch animation to end,
+                // so no piece of GCPShot's own interface is captured.
                 context.moveTaskToBack(true)
-                accessibility.captureScreenDirectly(autoOcr = autoOcr, delayMs = maxOf(delayMs, 380L), colorPick = colorPick)
+                accessibility.captureScreenDirectly(autoOcr = autoOcr, delayMs = maxOf(delayMs, ACTIVITY_EXIT_DELAY_MS), colorPick = colorPick)
             } else {
                 accessibility.captureScreenDirectly(autoOcr = autoOcr, delayMs = delayMs, colorPick = colorPick)
             }
@@ -84,7 +86,7 @@ object CaptureCoordinator {
         if (accessibility != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (context is Activity) {
                 context.moveTaskToBack(true)
-                accessibility.startScrollingCapture(initialDelayMs = 460L)
+                accessibility.startScrollingCapture(initialDelayMs = ACTIVITY_EXIT_DELAY_MS)
             } else {
                 accessibility.startScrollingCapture(initialDelayMs = 240L)
             }

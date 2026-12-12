@@ -21,14 +21,16 @@ class GcpShotTileService : TileService() {
         }
     }
 
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val accessibility = GcpShotAccessibilityService.instance
         if (accessibility != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Collapse shade via blank intent or wait briefly then capture directly
+            // Close the Quick Settings panel first so it never appears in the capture.
+            accessibility.dismissNotificationShade()
             Handler(Looper.getMainLooper()).postDelayed({
                 accessibility.captureScreenDirectly(autoOcr = false)
-            }, 420L)
+            }, 650L)
             return
         }
 

@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,6 +96,35 @@ fun SettingsAndPermissionsScreen(
     val context = LocalContext.current
     val gcp = LocalGcpColors.current
     var permRefreshTick by remember { mutableIntStateOf(0) }
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+
+    // Prominent disclosure shown before sending the user to the system Accessibility settings.
+    if (showAccessibilityDisclosure) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAccessibilityDisclosure = false },
+            title = { Text("Captura Direta (Acessibilidade)") },
+            text = {
+                Text(
+                    "O GCPShot usa o serviço de acessibilidade do Android apenas para:\n\n" +
+                        "• capturar a tela sem o aviso \"Compartilhar a tela\";\n" +
+                        "• reconhecer os atalhos dos botões de volume que você escolher;\n" +
+                        "• rolar a página sozinho na captura de página inteira.\n\n" +
+                        "Ele não lê textos, senhas nem o conteúdo de outros apps, não registra o que você digita " +
+                        "e não envia nada para a internet. As capturas ficam somente no seu aparelho.\n\n" +
+                        "Na próxima tela, toque em \"GCPShot Captura Direta e Atalhos\" e ative."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showAccessibilityDisclosure = false
+                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Concordo, abrir configurações") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showAccessibilityDisclosure = false }) { Text("Agora não") }
+            }
+        )
+    }
 
     val runtimePermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -189,6 +219,29 @@ fun SettingsAndPermissionsScreen(
                     }
                 }
             }
+            ToggleRow(
+                title = "Avisar quando houver nova versão",
+                subtitle = "Verifica o GitHub em segundo plano e notifica; a atualização é aplicada por cima, sem desinstalar e sem perder capturas.",
+                checked = settings.autoCheckUpdates,
+                onCheckedChange = { enabled ->
+                    onUpdateSettings { it.copy(autoCheckUpdates = enabled) }
+                    if (enabled) {
+                        br.com.gestaoculturalpro.gcpshot.update.UpdateCheckWorker.schedule(context)
+                    } else {
+                        br.com.gestaoculturalpro.gcpshot.update.UpdateCheckWorker.cancel(context)
+                    }
+                }
+            )
+            val certSha = remember { br.com.gestaoculturalpro.gcpshot.update.UpdateInstaller.installedCertSha256(context) }
+            if (certSha != null) {
+                Text(
+                    text = "Assinatura digital oficial (SHA-256 do certificado):\n" +
+                        certSha.uppercase().chunked(2).joinToString(":"),
+                    color = gcp.spec.textSecondary,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp
+                )
+            }
         }
 
         // 2. Guided OS Permissions Checklist
@@ -205,9 +258,7 @@ fun SettingsAndPermissionsScreen(
                 subtitle = "Habilita Volume+ / Volume- e captura instantânea sem avisos repetidos.",
                 granted = hasAccessibility,
                 actionLabel = "Ativar",
-                onAction = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                onAction = { showAccessibilityDisclosure = true }
             )
 
             PermissionRow(
@@ -328,7 +379,8 @@ fun SettingsAndPermissionsScreen(
 
             ToggleRow(
                 title = "Botão flutuante na tela",
-                subtitle = "1 toque = Capturar · 2 toques = Página Inteira (Rolagem) · Segurar = OCR",
+                subtitle = "1 toque = Capturar · 2 toques = Página Inteira (Rolagem) · Segurar = " +
+                    if (settings.bubbleStyle.longPressAction == br.com.gestaoculturalpro.gcpshot.data.BubbleLongPressAction.OCR) "OCR" else "Expandir menu",
                 checked = settings.floatingBubbleEnabled,
                 onCheckedChange = { enabled ->
                     if (enabled && !Settings.canDrawOverlays(context)) {
@@ -339,6 +391,10 @@ fun SettingsAndPermissionsScreen(
                     }
                 }
             )
+
+            if (settings.floatingBubbleEnabled) {
+                BubbleCustomizationPanel(settings = settings, onUpdateSettings = onUpdateSettings)
+            }
 
             ToggleRow(
                 title = "Agitar celular para capturar (Shake)",

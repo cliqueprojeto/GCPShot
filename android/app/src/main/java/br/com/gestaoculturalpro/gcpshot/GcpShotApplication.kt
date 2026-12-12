@@ -9,6 +9,12 @@ class GcpShotApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        // Background check for new official releases (notification + one-tap in-place update).
+        if (br.com.gestaoculturalpro.gcpshot.data.AppPreferences(this).settings.value.autoCheckUpdates) {
+            br.com.gestaoculturalpro.gcpshot.update.UpdateCheckWorker.schedule(this)
+        } else {
+            br.com.gestaoculturalpro.gcpshot.update.UpdateCheckWorker.cancel(this)
+        }
     }
 
     private fun createNotificationChannels() {

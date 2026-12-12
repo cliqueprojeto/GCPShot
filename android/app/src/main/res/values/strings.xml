@@ -4,5 +4,5 @@
     <string name="share_edit_label">Editar no GCPShot</string>
     <string name="tile_capture_label">Capturar GCPShot</string>
     <string name="accessibility_service_label">GCPShot Captura Direta e Atalhos</string>
-    <string name="accessibility_service_description">Permite capturar a tela instantaneamente sem diálogo de confirmação usando o botão flutuante de acessibilidade, botões físicos (Volume + Liga/Desliga, Volume+ e Volume-), gestos multitoque e captura longa com rolagem automática.</string>
+    <string name="accessibility_service_description">Usado somente para capturar a tela sem diálogo de confirmação (botão de acessibilidade, botões físicos de volume e captura de página inteira com rolagem automática). O GCPShot não lê textos, senhas ou o conteúdo de outros apps, não registra o que você digita e nada é enviado para fora do aparelho: as capturas ficam apenas no seu celular.</string>
 </resources>

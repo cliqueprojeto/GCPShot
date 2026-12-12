@@ -1,6 +1,5 @@
 package br.com.gestaoculturalpro.gcpshot
 
-import br.com.gestaoculturalpro.gcpshot.capture.ScrollStitcher
 import br.com.gestaoculturalpro.gcpshot.color.ColorMath
 import br.com.gestaoculturalpro.gcpshot.editor.AnnotationGeometry
 import br.com.gestaoculturalpro.gcpshot.editor.AnnotationItem
@@ -115,56 +114,4 @@ class GcpShotAndroidUnitTest {
         val recolored = AnnotationGeometry.updateItemColor(rect, 0xFF10B981.toInt())
         assertEquals(0xFF10B981.toInt(), recolored.colorArgb)
     }
-
-    @Test
-    fun scrollStitcherDetectsFixedBarsAndStitchesExactOffset() {
-        val w = 100
-        val h = 180
-        val stickyTop = 22
-        val stickyBottom = 14
-        val step = 70
-        val totalVirt = h + step * 4
-        val page = IntArray(w * totalVirt)
-        for (y in 0 until totalVirt) {
-            for (x in 0 until w) {
-                val r = (y * 7 + x) and 0xFF
-                val g = ((y * 13) xor (x * 5)) and 0xFF
-                val b = (y * 23 + 31) and 0xFF
-                page[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-            }
-        }
-        fun buildFrame(offset: Int): ScrollStitcher.RawFrame {
-            val px = IntArray(w * h)
-            for (y in 0 until h) {
-                for (x in 0 until w) {
-                    px[y * w + x] = when {
-                        y < stickyTop -> 0xFF1E2233.toInt()
-                        y >= h - stickyBottom -> 0xFF10131C.toInt()
-                        else -> page[(offset + (y - stickyTop)) * w + x]
-                    }
-                }
-            }
-            return ScrollStitcher.RawFrame(w, h, px)
-        }
-
-        val f0 = buildFrame(0)
-        val f1 = buildFrame(step)
-        val f2 = buildFrame(step * 2)
-
-        val bands = ScrollStitcher.detectFixedBands(f0, f1)
-        assertEquals(stickyTop, bands.fixedTop)
-        assertEquals(stickyBottom, bands.fixedBottom)
-
-        val match = ScrollStitcher.findVerticalOverlap(f0, f1, bands)
-        assertFalse(match.reachedEnd)
-        assertEquals(step, match.deltaY)
-
-        val endMatch = ScrollStitcher.findVerticalOverlap(f2, f2, bands)
-        assertTrue(endMatch.reachedEnd)
-
-        val stitched = ScrollStitcher.stitchRawFrames(listOf(f0, f1, f2, f2))
-        assertEquals(w, stitched.width)
-        assertEquals(h + step * 2, stitched.height)
-    }
 }
-

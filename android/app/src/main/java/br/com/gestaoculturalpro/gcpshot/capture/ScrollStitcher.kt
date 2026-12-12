@@ -1,302 +1,400 @@
 package br.com.gestaoculturalpro.gcpshot.capture
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Rect
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Pure pixel-level vertical scroll stitcher for full-page Android screenshots.
- * Detects sticky headers (status bar, Chrome address bar, app toolbars) and sticky footers
- * (Android gesture nav bar, bottom tabs), finds exact vertical overlap via coarse-to-fine
- * luminance SAD correlation, and stitches frames seamlessly into one tall Bitmap.
+ * Pixel-exact vertical scroll stitcher (pure Kotlin, JVM-testable).
+ *
+ * How it works:
+ * 1. Every frame is reduced to a "row signature": full vertical resolution (one entry per screen row)
+ *    with the row split into [BINS] horizontal luminance bins. Keeping every row means the scroll
+ *    offset found is exact to the pixel - no rounding from downscaled analysis.
+ * 2. Fixed bands (status bar, toolbars, sticky headers, bottom tabs, navigation bar) are rows that stay
+ *    identical across every consecutive pair of frames. They are printed once: the header from the
+ *    first frame and the footer from the last frame.
+ * 3. The scroll offset between two frames is the shift that minimises the texture-weighted difference
+ *    over the whole overlapping content (not a single strip), searched coarse-to-fine. When several
+ *    shifts match (repeated list items), the one closest to the gesture's expected distance wins.
+ * 4. The seam is not glued at the frame edge: it is placed on the row inside the overlap where both
+ *    frames are pixel-identical (usually the blank line between two text lines), away from edges where
+ *    shadows, scrollbars and floating buttons live.
+ * 5. If two frames cannot be aligned with confidence the capture stops cleanly instead of guessing,
+ *    so the result never shows repeated or missing pieces.
  */
 object ScrollStitcher {
+    const val BINS = 64
+
+    /** Mean per-channel difference (0-255) above which an alignment is not trusted. */
+    private const val MAX_CONFIDENT_SCORE = 12f
+
+    /** Difference below which a row is considered unchanged between two frames. */
+    private const val FIXED_ROW_THRESHOLD = 1.6f
+
+    interface StitchFrame {
+        val width: Int
+        val height: Int
+        fun readRow(y: Int, out: IntArray)
+    }
+
+    class RawFrame(override val width: Int, override val height: Int, val pixels: IntArray) : StitchFrame {
+        override fun readRow(y: Int, out: IntArray) {
+            System.arraycopy(pixels, y * width, out, 0, width)
+        }
+    }
+
+    class RowSignature(val height: Int, val data: FloatArray, val texture: FloatArray) {
+        fun dist(rowA: Int, other: RowSignature, rowB: Int): Float {
+            val oa = rowA * BINS
+            val ob = rowB * BINS
+            var sum = 0f
+            for (b in 0 until BINS) sum += abs(data[oa + b] - other.data[ob + b])
+            return sum / BINS
+        }
+    }
+
     data class FixedBands(val fixedTop: Int, val fixedBottom: Int)
 
-    data class OverlapMatch(
-        val deltaY: Int,
-        val diffScore: Float,
-        val reachedEnd: Boolean,
-        val fixedTop: Int,
-        val fixedBottom: Int
+    data class DeltaResult(
+        val delta: Int,
+        val score: Float,
+        val noMovement: Boolean,
+        val confident: Boolean
     )
 
-    data class RawFrame(val width: Int, val height: Int, val pixels: IntArray)
-
-    private fun rowMeanDiff(
-        a: IntArray,
-        rowA: Int,
-        b: IntArray,
-        rowB: Int,
-        width: Int,
-        marginX: Int,
-        stepX: Int
-    ): Float {
-        val offA = rowA * width
-        val offB = rowB * width
-        val xStart = marginX.coerceIn(0, width - 1)
-        val xEnd = (width - marginX).coerceIn(xStart + 1, width)
-        var sum = 0L
-        var count = 0
-        var x = xStart
-        while (x < xEnd) {
-            val pa = a[offA + x]
-            val pb = b[offB + x]
-            val dr = abs(((pa ushr 16) and 0xFF) - ((pb ushr 16) and 0xFF))
-            val dg = abs(((pa ushr 8) and 0xFF) - ((pb ushr 8) and 0xFF))
-            val db = abs((pa and 0xFF) - (pb and 0xFF))
-            sum += (dr + dg + db)
-            count += 3
-            x += stepX
-        }
-        return if (count > 0) sum.toFloat() / count.toFloat() else 0f
+    data class Slice(val frameIndex: Int, val startRow: Int, val endRow: Int) {
+        val rows: Int get() = endRow - startRow
     }
 
-    fun detectFixedBands(prev: RawFrame, next: RawFrame): FixedBands {
-        val width = min(prev.width, next.width)
-        val height = min(prev.height, next.height)
-        val marginX = (width * 0.06f).toInt()
-        val stepX = max(1, width / 96)
-        val maxTop = (height * 0.36f).toInt()
-        val maxBottom = (height * 0.24f).toInt()
-        val identicalThreshold = 3.2f
+    private fun luma(p: Int): Int =
+        (((p ushr 16) and 0xFF) * 77 + ((p ushr 8) and 0xFF) * 150 + (p and 0xFF) * 29) ushr 8
 
-        var fixedTop = 0
-        for (y in 0 until maxTop) {
-            if (rowMeanDiff(prev.pixels, y, next.pixels, y, width, marginX, stepX) <= identicalThreshold) {
-                fixedTop = y + 1
-            } else {
-                break
+    fun signature(frame: StitchFrame): RowSignature {
+        val w = frame.width
+        val h = frame.height
+        val row = IntArray(w)
+        val data = FloatArray(h * BINS)
+        val texture = FloatArray(h)
+        // Ignore the outer edges: scrollbars, edge glows and rounded-corner masks live there.
+        val x0 = (w * 0.04f).toInt()
+        val x1 = max(x0 + BINS, (w * 0.94f).toInt()).coerceAtMost(w)
+        val span = (x1 - x0).toFloat()
+        val step = if (w >= 720) 2 else 1
+        for (y in 0 until h) {
+            frame.readRow(y, row)
+            val off = y * BINS
+            for (b in 0 until BINS) {
+                val bs = x0 + (b * span / BINS).toInt()
+                val be = max(bs + 1, x0 + ((b + 1) * span / BINS).toInt())
+                var s = 0
+                var c = 0
+                var x = bs
+                while (x < be) {
+                    s += luma(row[x])
+                    c++
+                    x += step
+                }
+                data[off + b] = if (c > 0) s.toFloat() / c else 0f
             }
-        }
-
-        var fixedBottom = 0
-        for (offset in 0 until maxBottom) {
-            val y = height - 1 - offset
-            if (rowMeanDiff(prev.pixels, y, next.pixels, y, width, marginX, stepX) <= identicalThreshold) {
-                fixedBottom = offset + 1
-            } else {
-                break
+            var t = 0f
+            for (b in 1 until BINS) t += abs(data[off + b] - data[off + b - 1])
+            if (y > 0) {
+                val prevOff = off - BINS
+                for (b in 0 until BINS) t += abs(data[off + b] - data[prevOff + b])
             }
+            texture[y] = t / BINS
         }
-
-        return FixedBands(fixedTop, fixedBottom)
+        return RowSignature(h, data, texture)
     }
 
-    fun findVerticalOverlap(prev: RawFrame, next: RawFrame, fixed: FixedBands? = null): OverlapMatch {
-        val width = min(prev.width, next.width)
-        val height = min(prev.height, next.height)
-        val bands = fixed ?: detectFixedBands(prev, next)
-        val contentTop = bands.fixedTop
-        val contentBottom = max(contentTop + 20, height - bands.fixedBottom)
-        val contentHeight = contentBottom - contentTop
+    /** Rows identical at the top/bottom between two frames (candidate sticky header / footer). */
+    fun detectFixedBands(a: RowSignature, b: RowSignature): FixedBands {
+        val h = min(a.height, b.height)
+        val maxTop = (h * 0.40f).toInt()
+        val maxBottom = (h * 0.30f).toInt()
+        var top = 0
+        while (top < maxTop && a.dist(top, b, top) <= FIXED_ROW_THRESHOLD) top++
+        var bottom = 0
+        while (bottom < maxBottom && a.dist(h - 1 - bottom, b, h - 1 - bottom) <= FIXED_ROW_THRESHOLD) bottom++
+        return FixedBands(top, bottom)
+    }
 
-        val marginX = (width * 0.08f).toInt()
-        val stepX = max(1, width / 84)
+    /**
+     * Finds how many rows the content moved up from [prev] to [next] inside rows [top, bottom).
+     * next[y] == prev[y + delta] for the overlapping content.
+     */
+    fun findDelta(
+        prev: RowSignature,
+        next: RowSignature,
+        top: Int,
+        bottom: Int,
+        expectedDelta: Int? = null
+    ): DeltaResult {
+        val content = bottom - top
+        if (content < 32) return DeltaResult(0, Float.POSITIVE_INFINITY, noMovement = false, confident = false)
 
-        // Check if viewport content did not move (bottom of page reached)
-        var unchangedSum = 0f
-        var unchangedCount = 0
-        val checkStep = max(1, contentHeight / 24)
-        var y = contentTop
-        while (y < contentBottom) {
-            unchangedSum += rowMeanDiff(prev.pixels, y, next.pixels, y, width, marginX, stepX)
-            unchangedCount++
-            y += checkStep
-        }
-        val zeroDiff = if (unchangedCount > 0) unchangedSum / unchangedCount else 0f
-        if (zeroDiff < 2.5f) {
-            return OverlapMatch(0, zeroDiff, reachedEnd = true, bands.fixedTop, bands.fixedBottom)
-        }
-
-        val stripHeight = max(24, min(80, (contentHeight * 0.16f).toInt()))
-        val prevStripStart = max(contentTop, contentBottom - stripHeight - (contentHeight * 0.04f).toInt())
-        val maxDelta = max(8, contentHeight - stripHeight - 2)
-        val minDelta = 4
-        val coarseRowStep = max(1, stripHeight / 16)
-
-        fun evalDelta(delta: Int, coarse: Boolean): Float {
-            val nextStripStart = prevStripStart - delta
-            if (nextStripStart < contentTop) return Float.POSITIVE_INFINITY
-            val rStep = if (coarse) coarseRowStep else max(1, stripHeight / 28)
-            val xStep = if (coarse) stepX else max(1, stepX / 2)
+        fun score(d: Int, rowStep: Int): Float {
             var sum = 0f
-            var rows = 0
-            var r = 0
-            while (r < stripHeight) {
-                sum += rowMeanDiff(prev.pixels, prevStripStart + r, next.pixels, nextStripStart + r, width, marginX, xStep)
-                rows++
-                r += rStep
+            var wsum = 0f
+            var textured = 0
+            var sampled = 0
+            var y = top
+            val end = bottom - d
+            while (y < end) {
+                val tex = prev.texture[y + d] + next.texture[y]
+                if (tex > 4f) textured++
+                sampled++
+                val w = 1f + min(tex, 48f) * 0.5f
+                sum += prev.dist(y + d, next, y) * w
+                wsum += w
+                y += rowStep
             }
-            return if (rows > 0) sum / rows else Float.POSITIVE_INFINITY
+            if (wsum <= 0f) return Float.POSITIVE_INFINITY
+            // An overlap made only of flat background matches any shift: never trust it.
+            val minTextured = max(2, min(8, sampled / 20))
+            val penalty = if (textured < minTextured) 40f else 0f
+            return sum / wsum + penalty
         }
 
-        var bestDelta = 0
-        var bestScore = Float.POSITIVE_INFINITY
-        var d = minDelta
-        while (d <= maxDelta) {
-            val score = evalDelta(d, coarse = true)
-            if (score < bestScore) {
-                bestScore = score
-                bestDelta = d
+        // Is there any texture at all? A completely flat viewport cannot be aligned.
+        var informative = 0
+        for (y in top until bottom) if (next.texture[y] > 2f) informative++
+
+        val score0 = score(0, 2)
+        if (score0 <= 1.0f || informative == 0) {
+            return DeltaResult(0, score0, noMovement = true, confident = true)
+        }
+
+        val minOverlap = max(40, (content * 0.10f).toInt())
+        val maxD = content - minOverlap
+        if (maxD < 2) return DeltaResult(0, score0, noMovement = false, confident = false)
+
+        // Coarse pass over every shift with sparse rows.
+        val coarse = FloatArray(maxD + 1) { Float.POSITIVE_INFINITY }
+        val coarseStep = if (content > 900) 4 else 2
+        for (d in 1..maxD) coarse[d] = score(d, coarseStep)
+
+        // Keep the best local minima and refine them with every row.
+        val minima = (1..maxD).filter { d ->
+            val c = coarse[d]
+            (d == 1 || c <= coarse[d - 1]) && (d == maxD || c <= coarse[d + 1])
+        }.sortedBy { coarse[it] }.take(8)
+
+        val refined = HashMap<Int, Float>()
+        for (m in minima) {
+            for (d in max(1, m - 3)..min(maxD, m + 3)) {
+                if (!refined.containsKey(d)) refined[d] = score(d, 1)
             }
-            d += 2
         }
+        if (refined.isEmpty()) return DeltaResult(0, score0, noMovement = false, confident = false)
 
-        val fineStart = max(minDelta, bestDelta - 3)
-        val fineEnd = min(maxDelta, bestDelta + 3)
-        bestScore = Float.POSITIVE_INFINITY
-        for (fd in fineStart..fineEnd) {
-            val score = evalDelta(fd, coarse = false)
-            if (score < bestScore) {
-                bestScore = score
-                bestDelta = fd
-            }
+        val best = refined.minByOrNull { it.value }!!
+        val tolerance = max(0.5f, best.value * 0.2f)
+        // Local minima that match about as well as the best one (repeated layouts).
+        val candidates = refined.filter { (d, s) ->
+            s <= best.value + tolerance &&
+                (refined[d - 1]?.let { s <= it } ?: true) &&
+                (refined[d + 1]?.let { s <= it } ?: true)
         }
-
-        if (!bestScore.isFinite() || bestScore > 28f) {
-            return OverlapMatch(
-                deltaY = max(16, (contentHeight * 0.65f).toInt()),
-                diffScore = bestScore,
-                reachedEnd = false,
-                fixedTop = bands.fixedTop,
-                fixedBottom = bands.fixedBottom
-            )
+        val chosen = if (expectedDelta != null && candidates.size > 1) {
+            candidates.minByOrNull { abs(it.key - expectedDelta) }!!
+        } else {
+            best
         }
-
-        return OverlapMatch(
-            deltaY = bestDelta,
-            diffScore = bestScore,
-            reachedEnd = bestDelta <= 4,
-            fixedTop = bands.fixedTop,
-            fixedBottom = bands.fixedBottom
+        return DeltaResult(
+            delta = chosen.key,
+            score = chosen.value,
+            noMovement = false,
+            confident = chosen.value <= MAX_CONFIDENT_SCORE
         )
     }
 
+    private fun exactRowDiff(a: IntArray, b: IntArray, width: Int): Float {
+        var sum = 0L
+        var x = 0
+        while (x < width) {
+            val pa = a[x]
+            val pb = b[x]
+            sum += abs(((pa ushr 16) and 0xFF) - ((pb ushr 16) and 0xFF)) +
+                abs(((pa ushr 8) and 0xFF) - ((pb ushr 8) and 0xFF)) +
+                abs((pa and 0xFF) - (pb and 0xFF))
+            x++
+        }
+        return sum.toFloat() / (width * 3)
+    }
+
     /**
-     * Pure JVM-testable stitcher operating on ARGB IntArrays.
+     * Picks the seam row s (in [next] coordinates). The output uses prev rows < s + delta and
+     * next rows >= s. Searched in [lo, hi) preferring the centre of the overlap.
      */
-    fun stitchRawFrames(frames: List<RawFrame>, maxOutputHeight: Int = 22000): RawFrame {
+    fun chooseSeam(
+        prevFrame: StitchFrame,
+        prevSig: RowSignature,
+        nextFrame: StitchFrame,
+        nextSig: RowSignature,
+        delta: Int,
+        lo: Int,
+        hi: Int
+    ): Int {
+        if (hi <= lo) return lo
+        val len = hi - lo
+        val centre = lo + len / 2f
+        // Rank by signature (3-row window) then confirm on real pixels.
+        val ranked = (lo until hi).map { s ->
+            var d = 0f
+            var n = 0
+            for (k in -1..1) {
+                val r = s + k
+                if (r in lo until hi) {
+                    d += prevSig.dist(r + delta, nextSig, r)
+                    n++
+                }
+            }
+            val centrality = abs(s - centre) / len
+            s to (d / max(1, n) + centrality * 0.8f)
+        }.sortedBy { it.second }.take(12)
+
+        val w = min(prevFrame.width, nextFrame.width)
+        val ra = IntArray(prevFrame.width)
+        val rb = IntArray(nextFrame.width)
+        var bestS = ranked.first().first
+        var bestV = Float.POSITIVE_INFINITY
+        for ((s, _) in ranked) {
+            var v = 0f
+            var n = 0
+            for (k in -1..1) {
+                val r = s + k
+                if (r in lo until hi) {
+                    prevFrame.readRow(r + delta, ra)
+                    nextFrame.readRow(r, rb)
+                    v += exactRowDiff(ra, rb, w)
+                    n++
+                }
+            }
+            val total = v / max(1, n) + abs(s - centre) / len * 0.5f
+            if (total < bestV) {
+                bestV = total
+                bestS = s
+            }
+        }
+        return bestS
+    }
+
+    /**
+     * Incremental planner: feed frames in capture order. It keeps only signatures and returns the
+     * finished slice of the previous frame as soon as it is known, so callers can crop and release
+     * full-size bitmaps immediately (low memory on phones).
+     */
+    class Planner(private val maxOutputHeight: Int = 20000) {
+        sealed class Offer {
+            /** First frame stored. */
+            object First : Offer()
+
+            /** Frame accepted; [finished] is the final slice of the previous frame. */
+            data class Accepted(val finished: Slice, val delta: Int) : Offer()
+
+            /** Content did not move: end of the page. The offered frame is not used. */
+            object NoMovement : Offer()
+
+            /** Frames could not be aligned with confidence (or height limit). Stop and finish. */
+            data class Rejected(val reason: String) : Offer()
+        }
+
+        private var prevFrame: StitchFrame? = null
+        private var prevSig: RowSignature? = null
+        private var prevIndex = -1
+        private var prevStart = 0
+        private var fixedTop = -1
+        private var fixedBottom = -1
+        private var emitted = 0
+        private var frameCount = 0
+
+        val acceptedFrames: Int get() = frameCount
+
+        fun offer(frame: StitchFrame, expectedDelta: Int? = null): Offer {
+            val sig = signature(frame)
+            val pFrame = prevFrame
+            val pSig = prevSig
+            if (pFrame == null || pSig == null) {
+                prevFrame = frame
+                prevSig = sig
+                prevIndex = 0
+                prevStart = 0
+                frameCount = 1
+                return Offer.First
+            }
+            if (frame.width != pFrame.width || frame.height != pFrame.height) {
+                return Offer.Rejected("Tamanho de quadro diferente (rotação de tela?)")
+            }
+            val h = frame.height
+            val bands = detectFixedBands(pSig, sig)
+            fixedTop = if (fixedTop < 0) bands.fixedTop else min(fixedTop, bands.fixedTop)
+            fixedBottom = if (fixedBottom < 0) bands.fixedBottom else min(fixedBottom, bands.fixedBottom)
+            val top = fixedTop
+            val bottom = max(top + 32, h - fixedBottom)
+
+            val result = findDelta(pSig, sig, top, bottom, expectedDelta)
+            if (result.noMovement) return Offer.NoMovement
+            if (!result.confident) return Offer.Rejected("Não foi possível alinhar os quadros com precisão")
+            val d = result.delta
+
+            val lo = max(top, prevStart - d + 1)
+            val hi = bottom - d
+            if (hi - lo < 1) return Offer.NoMovement
+            val overlap = hi - lo
+            val cLo = lo + (overlap * 0.2f).toInt()
+            val cHi = max(cLo + 1, hi - (overlap * 0.2f).toInt())
+            val seam = chooseSeam(pFrame, pSig, frame, sig, d, cLo, cHi)
+
+            val finished = Slice(prevIndex, prevStart, seam + d)
+            // Keep room for the remainder of this frame (the footer included).
+            if (emitted + finished.rows + (h - seam) > maxOutputHeight) {
+                return Offer.Rejected("Limite de altura atingido")
+            }
+            emitted += finished.rows
+            prevFrame = frame
+            prevSig = sig
+            prevIndex += 1
+            prevStart = seam
+            frameCount += 1
+            return Offer.Accepted(finished, d)
+        }
+
+        /** Final slice of the last accepted frame (includes the sticky footer once). */
+        fun finish(): Slice? {
+            val f = prevFrame ?: return null
+            return Slice(prevIndex, prevStart, f.height)
+        }
+    }
+
+    /** Convenience for tests and small batches: stitch a list of frames in memory. */
+    fun stitchRawFrames(
+        frames: List<RawFrame>,
+        expectedDelta: Int? = null,
+        maxOutputHeight: Int = 20000
+    ): RawFrame {
         require(frames.isNotEmpty()) { "At least one frame required" }
         if (frames.size == 1) return frames.first()
-
+        val planner = Planner(maxOutputHeight)
+        val slices = mutableListOf<Slice>()
+        loop@ for (f in frames) {
+            when (val o = planner.offer(f, expectedDelta)) {
+                is Planner.Offer.Accepted -> slices.add(o.finished)
+                is Planner.Offer.First -> Unit
+                is Planner.Offer.NoMovement, is Planner.Offer.Rejected -> break@loop
+            }
+        }
+        planner.finish()?.let { slices.add(it) }
         val width = frames.first().width
-        val height = frames.first().height
-        val bands = detectFixedBands(frames[0], frames[1])
-        val contentBottom = max(bands.fixedTop + 20, height - bands.fixedBottom)
-
-        data class Slice(val frame: RawFrame, val srcY: Int, val rows: Int)
-        val slices = mutableListOf(Slice(frames[0], 0, contentBottom))
-        var totalHeight = contentBottom
-
-        for (i in 1 until frames.size) {
-            val prev = frames[i - 1]
-            val next = frames[i]
-            if (next.width != width || next.height != height) continue
-            val match = findVerticalOverlap(prev, next, bands)
-            if (match.reachedEnd || match.deltaY <= 4) break
-            val available = min(match.deltaY, contentBottom - bands.fixedTop)
-            val allowed = min(available, max(0, maxOutputHeight - totalHeight - bands.fixedBottom))
-            if (allowed <= 0) break
-            slices.add(Slice(next, contentBottom - allowed, allowed))
-            totalHeight += allowed
+        val total = slices.sumOf { it.rows }
+        val out = IntArray(width * total)
+        var dst = 0
+        for (s in slices) {
+            val src = frames[s.frameIndex]
+            System.arraycopy(src.pixels, s.startRow * width, out, dst * width, s.rows * width)
+            dst += s.rows
         }
-
-        if (bands.fixedBottom > 0) {
-            slices.add(Slice(frames.last(), height - bands.fixedBottom, bands.fixedBottom))
-            totalHeight += bands.fixedBottom
-        }
-
-        val out = IntArray(width * totalHeight)
-        var dstRow = 0
-        for (slice in slices) {
-            System.arraycopy(slice.frame.pixels, slice.srcY * width, out, dstRow * width, slice.rows * width)
-            dstRow += slice.rows
-        }
-        return RawFrame(width, totalHeight, out)
-    }
-
-    /**
-     * Converts Android Bitmaps to downscaled luminance-match strips and stitches full-res slices cleanly.
-     */
-    fun stitchBitmaps(bitmaps: List<Bitmap>, maxOutputHeight: Int = 18000): Bitmap {
-        require(bitmaps.isNotEmpty()) { "At least one bitmap required" }
-        if (bitmaps.size == 1) return bitmaps.first().copy(Bitmap.Config.ARGB_8888, false)
-
-        val width = bitmaps.first().width
-        val height = bitmaps.first().height
-        // Analyze at ~360px width for fast, low-memory overlap matching on mobile devices
-        val scale = if (width > 360) 360f / width.toFloat() else 1f
-        val sw = max(1, (width * scale).toInt())
-        val sh = max(1, (height * scale).toInt())
-
-        val scaledFrames = bitmaps.map { bmp ->
-            val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, sw, sh, true) else bmp
-            val px = IntArray(sw * sh)
-            small.getPixels(px, 0, sw, 0, 0, sw, sh)
-            if (small !== bmp) small.recycle()
-            RawFrame(sw, sh, px)
-        }
-
-        val bands = detectFixedBands(scaledFrames[0], scaledFrames[1])
-        val fixedTopFull = (bands.fixedTop / scale).toInt().coerceIn(0, (height * 0.38f).toInt())
-        val fixedBottomFull = (bands.fixedBottom / scale).toInt().coerceIn(0, (height * 0.25f).toInt())
-        val contentBottomFull = max(fixedTopFull + 24, height - fixedBottomFull)
-
-        data class FullSlice(val bmp: Bitmap, val srcY: Int, val rows: Int)
-        val slices = mutableListOf(FullSlice(bitmaps[0], 0, contentBottomFull))
-        var totalHeight = contentBottomFull
-
-        for (i in 1 until bitmaps.size) {
-            val match = findVerticalOverlap(scaledFrames[i - 1], scaledFrames[i], bands)
-            if (match.reachedEnd || match.deltaY <= 3) break
-            val deltaFull = (match.deltaY / scale).toInt()
-            val available = min(deltaFull, contentBottomFull - fixedTopFull)
-            val allowed = min(available, max(0, maxOutputHeight - totalHeight - fixedBottomFull))
-            if (allowed <= 8) break
-            slices.add(FullSlice(bitmaps[i], contentBottomFull - allowed, allowed))
-            totalHeight += allowed
-        }
-
-        if (fixedBottomFull > 0) {
-            slices.add(FullSlice(bitmaps.last(), height - fixedBottomFull, fixedBottomFull))
-            totalHeight += fixedBottomFull
-        }
-
-        val result = Bitmap.createBitmap(width, totalHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(result)
-        var dstY = 0
-        for (slice in slices) {
-            val srcRect = Rect(0, slice.srcY, width, slice.srcY + slice.rows)
-            val dstRect = Rect(0, dstY, width, dstY + slice.rows)
-            canvas.drawBitmap(slice.bmp, srcRect, dstRect, null)
-            dstY += slice.rows
-        }
-        return result
-    }
-
-    /**
-     * Quick check used during live scrolling capture to know if the latest frame reached the bottom.
-     */
-    fun hasReachedScrollEnd(prevBmp: Bitmap, nextBmp: Bitmap): Boolean {
-        val width = prevBmp.width
-        val height = prevBmp.height
-        if (nextBmp.width != width || nextBmp.height != height) return false
-        val scale = if (width > 240) 240f / width.toFloat() else 1f
-        val sw = max(1, (width * scale).toInt())
-        val sh = max(1, (height * scale).toInt())
-        val sPrev = if (scale < 1f) Bitmap.createScaledBitmap(prevBmp, sw, sh, true) else prevBmp
-        val sNext = if (scale < 1f) Bitmap.createScaledBitmap(nextBmp, sw, sh, true) else nextBmp
-        val p1 = IntArray(sw * sh)
-        val p2 = IntArray(sw * sh)
-        sPrev.getPixels(p1, 0, sw, 0, 0, sw, sh)
-        sNext.getPixels(p2, 0, sw, 0, 0, sw, sh)
-        if (sPrev !== prevBmp) sPrev.recycle()
-        if (sNext !== nextBmp) sNext.recycle()
-        val match = findVerticalOverlap(RawFrame(sw, sh, p1), RawFrame(sw, sh, p2))
-        return match.reachedEnd || match.deltaY <= 3
+        return RawFrame(width, total, out)
     }
 }

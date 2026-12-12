@@ -55,27 +55,38 @@ class CaptureForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        // Wait briefly so the permission dialog disappears before capturing the clean screen
-        mainHandler.postDelayed({
-            performCapture(resultCode, data, autoOcr, colorPick)
-        }, 320L)
+        // Remove GCPShot overlays and wait for the permission dialog to fade out before capturing.
+        FloatingCaptureService.hideForCapture {
+            mainHandler.postDelayed({
+                performCapture(resultCode, data, autoOcr, colorPick)
+            }, 380L)
+        }
 
         return START_NOT_STICKY
     }
 
     private fun performCapture(resultCode: Int, data: Intent, autoOcr: Boolean, colorPick: Boolean) {
         val manager = getSystemService(MediaProjectionManager::class.java)
-        val projection = manager?.getMediaProjection(resultCode, data)
+        val projection = runCatching { manager?.getMediaProjection(resultCode, data) }.getOrNull()
         if (projection == null) {
+            releaseOverlays()
             stopSelf()
             return
         }
         mediaProjection = projection
 
-        val metrics = resources.displayMetrics
-        val width = metrics.widthPixels.coerceAtLeast(1)
-        val height = metrics.heightPixels.coerceAtLeast(1)
-        val density = metrics.densityDpi
+        // Real full-screen size (status + navigation bars included), not the app window area.
+        val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.currentWindowMetrics.bounds
+            b.width().coerceAtLeast(1) to b.height().coerceAtLeast(1)
+        } else {
+            val dm = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(dm)
+            dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
+        }
+        val density = resources.displayMetrics.densityDpi
 
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader = reader
@@ -125,6 +136,7 @@ class CaptureForegroundService : Service() {
             } finally {
                 image.close()
                 cleanup()
+                releaseOverlays()
                 stopSelf()
             }
         }, mainHandler)
@@ -139,6 +151,14 @@ class CaptureForegroundService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
+    private var overlaysReleased = false
+
+    private fun releaseOverlays() {
+        if (overlaysReleased) return
+        overlaysReleased = true
+        FloatingCaptureService.releaseAfterCapture()
+    }
+
     private fun cleanup() {
         virtualDisplay?.release()
         virtualDisplay = null
@@ -150,6 +170,7 @@ class CaptureForegroundService : Service() {
 
     override fun onDestroy() {
         cleanup()
+        releaseOverlays()
         super.onDestroy()
     }
 

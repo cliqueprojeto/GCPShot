@@ -166,5 +166,55 @@ const stitched = stitcher.stitchRgbaFrames([...synthFrames, synthFrames[2]])
 assert.equal(stitched.width, 120)
 assert.equal(stitched.height, 200 + 80 * 2, 'Stitched height must equal base + 2*step (stopping at duplicate end frame)')
 
-console.log('v0.9.2 themes, offline OCR, curved/mind-map arrows, direct element manipulation, scrolling stitcher and Android APK matching passed.')
+// 7. Pixel-exact seam on a realistic page: text lines, blank gaps, sticky bars, irregular scrolls (v0.9.3)
+{
+  const W = 320, H = 600, TOP = 70, BOT = 50, CONTENT = H - TOP - BOT
+  const offsets = [0, 247, 501, 760, 840]
+  const pageH = offsets[offsets.length - 1] + CONTENT
+  let seed = 12345
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+  const page = new Uint8Array(W * pageH * 4).fill(255)
+  for (let y = 16; y < pageH - 20; ) {
+    if (rnd() < 0.25) { y += 40 + Math.floor(rnd() * 80); continue } // blank gap
+    const len = 60 + Math.floor(rnd() * (W - 90))
+    for (let ly = 2; ly < 12 && y + ly < pageH; ly++) {
+      for (let x = 14; x < len; x++) {
+        if (rnd() < 0.55) { const i = ((y + ly) * W + x) * 4; page[i] = page[i + 1] = page[i + 2] = 40 + Math.floor(rnd() * 60) }
+      }
+    }
+    y += 20
+  }
+  const header = (y, x) => (y > 20 && y < 40 && x > 20 && x < 120 && (x >> 2) % 2 === 0) ? [255, 255, 255] : [91, 60, 196]
+  const footer = (y, x) => (x % 64 > 26 && x % 64 < 38) ? [139, 92, 246] : [20, 18, 31]
+  const frameAt = (off) => {
+    const data = new Uint8Array(W * H * 4)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4
+      let c
+      if (y < TOP) c = header(y, x)
+      else if (y >= H - BOT) c = footer(y, x)
+      else { const j = ((off + y - TOP) * W + x) * 4; c = [page[j], page[j + 1], page[j + 2]] }
+      data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255
+    }
+    return { width: W, height: H, data }
+  }
+  const frames = offsets.map(frameAt)
+  frames.push(frameAt(offsets[offsets.length - 1]))
+  const out = stitcher.stitchRgbaFrames(frames)
+  const expectedH = TOP + pageH + BOT
+  assert.equal(out.height, expectedH, 'Stitched height must be header + whole page + footer')
+  const ref = frameAt(0)
+  let mismatches = 0
+  for (let y = 0; y < expectedH; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4
+    let e
+    if (y < TOP) e = [ref.data[i], ref.data[i + 1], ref.data[i + 2]]
+    else if (y >= TOP + pageH) e = footer(y - TOP - pageH + H - BOT, x)
+    else { const j = ((y - TOP) * W + x) * 4; e = [page[j], page[j + 1], page[j + 2]] }
+    if (out.data[i] !== e[0] || out.data[i + 1] !== e[1] || out.data[i + 2] !== e[2]) mismatches++
+  }
+  assert.equal(mismatches, 0, 'Stitched page must match the original page pixel by pixel (no repeated or missing rows)')
+}
+
+console.log('v0.9.3 themes, offline OCR, curved/mind-map arrows, direct element manipulation, pixel-exact scrolling stitcher and Android APK matching passed.')
 
