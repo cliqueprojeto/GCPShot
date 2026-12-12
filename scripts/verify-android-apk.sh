@@ -30,15 +30,21 @@ fi
 
 echo "== 2. Assinatura"
 out="$("$apksigner" verify --verbose --print-certs --min-sdk-version 26 "$apk")"
-echo "$out" | grep -E "Verified using|Number of signers|Signer #1 certificate (DN|SHA-256)"
+echo "$out" | grep -E "Verified using|Number of signers|certificate (DN|SHA-256 digest)"
 echo "$out" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" || { echo "::error::Assinatura v2 ausente"; exit 1; }
 echo "$out" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" || { echo "::error::Assinatura v3 ausente"; exit 1; }
-if echo "$out" | grep -q "Signer #1 certificate DN: C=US, O=Android, CN=Android Debug"; then
+if echo "$out" | grep -qE "certificate DN: .*CN=Android Debug"; then
   echo "::error::APK assinado com chave de DEBUG — não pode ser publicado"; exit 1
 fi
 
 echo "== 3. Certificado oficial"
-actual="$(echo "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+# The line prefix changes between build-tools versions ("Signer #1 certificate ..." in 35,
+# "Signer (minSdkVersion=..) certificate ..." in newer ones): match only the digest itself.
+digests="$(echo "$out" | grep -oiE 'certificate SHA-256 digest: [0-9a-f]{64}' | awk '{print $NF}' | sort -u)"
+if [ "$(echo "$digests" | grep -c .)" -ne 1 ]; then
+  echo "::error::Não foi possível identificar um único certificado de assinatura"; echo "$out"; exit 1
+fi
+actual="$(echo "$digests" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
 pinned="$(tr -d ' \r\n' < "$root/android/signing-cert.sha256" | tr 'a-f' 'A-F')"
 echo "Esperado: $pinned"
 echo "Obtido:   $actual"
