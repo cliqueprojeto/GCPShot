@@ -115,19 +115,31 @@ module.exports = async function testCaptureActions(app, page) {
   }
 
   const main = await app.browserWindow(page)
-  await main.evaluate((window) => { window.show(); window.close() })
   let toast
   for (let index = 0; index < 50; index++) {
-    toast = app.windows().find((window) => window.url().includes('color-toast.html') && window.url().includes('destination=home'))
+    toast = app.windows().find((window) => window.url().includes('color-toast.html') && window.url().includes('destination=studio'))
     if (toast) break
     await page.waitForTimeout(50)
   }
   assert.ok(toast)
-  await toast.getByText('GCPShot continua ativo', { exact: true }).waitFor()
-  assert.equal(await toast.locator('#brand').innerText(), 'GCPShot')
+  await toast.getByRole('button', { name: 'Abrir Estudio de imagem', exact: true }).waitFor()
+  assert.equal(await toast.locator('#brand').innerText(), 'GCPShot / Captura')
   assert.equal((await toast.locator('body').innerText()).includes('Electron'), false)
   await toast.screenshot({ path: 'release/notification-0.6.2.png' })
-  await toast.getByRole('button', { name: 'Abrir GCPShot', exact: true }).click()
+  await toast.getByRole('button', { name: 'Abrir Estudio de imagem', exact: true }).click()
+  await page.locator('.photo-image-frame img').waitFor({ state: 'visible' })
   assert.equal(await main.evaluate((window) => window.isVisible()), true)
+  const state = await app.evaluate(({ app, BrowserWindow }, id) => {
+    const window = BrowserWindow.fromId(id)
+    let created = 0
+    const track = () => { created++ }
+    app.on('browser-window-created', track)
+    try {
+      window.close()
+      return { created, destroyed: window.isDestroyed(), visible: !window.isDestroyed() && window.isVisible() }
+    } finally { app.off('browser-window-created', track) }
+  }, await main.evaluate(window => window.id))
+  assert.deepEqual(state, { created: 0, destroyed: false, visible: false }, 'Closing to tray must hide the window silently')
+  await main.evaluate(window => window.show())
   console.log('Enter, PNG/PDF save, print spool simulation, WhatsApp handoff, cancellation/error retention and branded notification passed.')
 }
