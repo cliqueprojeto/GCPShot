@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const primary = process.platform === 'darwin' ? 'Meta' : 'Control'
 const sharp = require('sharp')
 
 module.exports = async function testCapture(app, page) {
@@ -42,7 +43,7 @@ module.exports = async function testCapture(app, page) {
       await surface.dispatchEvent('mousedown', { clientX: x + 40, clientY: y + 40, button: 0, buttons: 1 })
       await surface.dispatchEvent('mousemove', { clientX: x + 100, clientY: y + 80, buttons: 1 })
       await surface.dispatchEvent('mouseup', { clientX: x + 100, clientY: y + 80, button: 0 })
-      await overlay.keyboard.press('Control+c').catch(() => {})
+      await overlay.keyboard.press(primary + '+c').catch(() => {})
     }
     await closed
     assert.equal(await app.evaluate(({ clipboard }) => clipboard.readImage().isEmpty()), false)

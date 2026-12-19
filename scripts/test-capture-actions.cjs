@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const primary = process.platform === 'darwin' ? 'Meta' : 'Control'
 const { join } = require('node:path')
 const { readFileSync } = require('node:fs')
 
@@ -65,7 +66,7 @@ module.exports = async function testCaptureActions(app, page) {
     overlay = await select()
     const path = join(profile, `capture-action-test.${extension}`)
     await saveDialog(path)
-    await finish(overlay, 'Control+s')
+    await finish(overlay, primary + '+s')
     const bytes = readFileSync(path)
     assert.ok(extension === 'png' ? bytes.subarray(1, 4).toString() === 'PNG' : bytes.subarray(0, 5).toString() === '%PDF-')
   }
@@ -73,7 +74,7 @@ module.exports = async function testCaptureActions(app, page) {
   for (const path of [null, join(profile, 'nonexistent-capture-directory', 'image.png')]) {
     overlay = await select()
     await saveDialog(path)
-    await overlay.keyboard.press('Control+s')
+    await overlay.keyboard.press(primary + '+s')
     await overlay.waitForTimeout(350)
     assert.equal(overlay.isClosed(), false, 'Canceling or failing to save must retain the selection')
     await finish(overlay, 'Enter')
@@ -83,9 +84,9 @@ module.exports = async function testCaptureActions(app, page) {
     overlay = await select()
     await printResult(success)
     try {
-      if (success) await finish(overlay, 'Control+p')
+      if (success) await finish(overlay, primary + '+p')
       else {
-        await overlay.keyboard.press('Control+p')
+        await overlay.keyboard.press(primary + '+p')
         await overlay.waitForTimeout(650)
         assert.equal(overlay.isClosed(), false, 'Canceling print must retain the selection')
         await finish(overlay, 'Enter')
@@ -101,9 +102,9 @@ module.exports = async function testCaptureActions(app, page) {
       shell.openExternal = async (url) => { shell.__captureOpened.push(url); if (!success) throw new Error('WhatsApp indisponível (teste)') }
     }, success)
     try {
-      if (success) await finish(overlay, 'Control+Shift+w')
+      if (success) await finish(overlay, primary + '+Shift+w')
       else {
-        await overlay.keyboard.press('Control+Shift+w')
+        await overlay.keyboard.press(primary + '+Shift+w')
         await overlay.waitForTimeout(300)
         assert.equal(overlay.isClosed(), false)
         await finish(overlay, 'Enter')

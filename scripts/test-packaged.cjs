@@ -34,4 +34,11 @@ const { resolve } = require('node:path')
     console.log(`Packaged ${process.platform}/${process.arch} app: launch, Color Lab, clipboard and palette persistence passed.`)
   } finally { await app.evaluate(({ app }) => app.quit()).catch(() => {}); await app.close().catch(() => {}) }
   if (process.platform === "darwin" && process.env.GITHUB_ACTIONS) await require("./test-mac-update.cjs")()
-})().catch((error) => { console.error(error); process.exitCode = 1 })
+})().catch((error) => {
+  console.error(error)
+  if (process.env.GITHUB_ACTIONS) {
+    const message = String(error.stack || error).slice(0, 1800).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+    console.log('::error title=GCPShot packaged test::' + message)
+  }
+  process.exitCode = 1
+})
