@@ -41,7 +41,7 @@ Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu
 
 | Versão | Destaques |
 |---|---|
-| **0.9.4 em teste** | [macOS Sequoia](RELEASE-NOTES-0.9.4.md) · escolha do monitor pelo ponteiro, segunda tentativa de captura, atalhos numéricos e atualização pelo aplicativo. |
+| **0.9.4 em teste** | [macOS Sequoia](RELEASE-NOTES-0.9.4.md) · monitor pelo ponteiro, modo de compatibilidade gráfica e ícone corrigido. Atalhos numéricos no Windows e macOS, colagem de imagens no Estúdio e verificação da abertura após atualizar. |
 | **0.9.3** | **Costura de Página Inteira refeita e pixel-exata** (Android e Desktop): emenda no ponto idêntico entre as telas, sem repetição nem cortes, cabeçalho e rodapé fixos uma única vez e parada segura quando não há certeza do alinhamento; **Android**: rolagem controlada sem "arrastão" que pulava conteúdo, **botão flutuante personalizável** (tamanho, 6 cores, opacidade em uso e em repouso, recolher na borda automaticamente, encaixe lateral e **menu expansível** com Capturar · Página inteira · OCR · Live Color), **botão, menu e faixas de gesto nunca mais aparecem nas capturas**, painel de Configurações Rápidas fechado antes do print, **APK com assinatura verificada automaticamente** (v2 + v3 + certificado oficial) e permissões mínimas para evitar o alerta do Play Protect, **atualização em segundo plano com notificação** e instalação por cima conferindo a assinatura |
 | **0.9.2** | **Selecionar, mover, redimensionar, editar, duplicar e excluir qualquer elemento já inserido** (Desktop e Android); **nova modalidade Página Inteira (Rolagem + Costura automática)** com atalho global e acesso direto no Estúdio; **Android**: **Live Color real com lupa de pixels 9×9**, botão flutuante de acessibilidade corrigido, captura direta sem diálogo de compartilhar tela, presença nativa na lista **Compartilhar / Editar no GCPShot**, novos atalhos físicos (**Volume + Liga/Desliga**), **gestos com 2/3/4 dedos, pousar 4 dedos e bordas rápidas (Voltar/Avançar)**, **Desfazer/Refazer ergonômico** e correção do entalhe/barra de status |
 | **0.9.1** | **Sub-barras e popovers que fecham automaticamente ao clicar fora ou com `Esc`**; **setas curvas, Curva S (Mapa Mental) e Conector 90°** com **encaixe magnético automático** que acompanha formas movidas; **controle fino de espessura (`1–24px`)** para formas e desenhos; **paletas exclusivas GCP**; **atualização automática do cache de ícones no Arch/BigLinux/KDE Plasma**; e **APK Android assinado com certificado oficial de release (v1/v2/v3)** |
@@ -101,6 +101,10 @@ O **GCPShot Android** (`br.com.gestaoculturalpro.gcpshot`) foi desenvolvido de f
 - **Estúdio móvel, Color Lab, 8 temas claros/escuros e ♡ Apoie (PIX + Stripe)**.
 - **Atualizações diretas pelo GitHub**: verificação em segundo plano com **notificação** ("Atualizar agora"), download com progresso, validação `SHA-256` **e conferência do certificado de assinatura** antes de instalar por cima, sem desinstalar e sem perder capturas.
 - **APK oficial verificado automaticamente**: cada versão só é publicada depois de conferida a assinatura `v2 + v3`, o certificado oficial (SHA-256 `D8:3D:68:FA:7F:4E:DB:68:EE:EF:80:85:88:4F:45:91:60:07:6E:E0:9F:F6:E0:36:03:04:AE:02:8F:FD:A8:34`) e o alinhamento de 16 KB. A acessibilidade usa privilégio mínimo: não lê textos nem o conteúdo de outros apps.
+
+## Permissões no macOS
+
+Ao abrir a versão 0.9.4, clique em **Autorizar** em **Gravação de tela**. Habilite Acessibilidade e verifique Automação para rolagem. Câmera e microfone são opcionais. Se o sistema abrir os Ajustes, ative o GCPShot, volte ao painel e clique em **Concluir**. Para rever as permissões, clique no ícone da barra de menus e escolha **Permissões do macOS**.
 
 ## ⌨️ Atalhos inteligentes
 

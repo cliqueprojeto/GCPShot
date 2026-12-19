@@ -33,4 +33,5 @@ const { resolve } = require('node:path')
     assert.deepEqual(errors, [])
     console.log(`Packaged ${process.platform}/${process.arch} app: launch, Color Lab, clipboard and palette persistence passed.`)
   } finally { await app.evaluate(({ app }) => app.quit()).catch(() => {}); await app.close().catch(() => {}) }
+  if (process.platform === "darwin" && process.env.GITHUB_ACTIONS) await require("./test-mac-update.cjs")()
 })().catch((error) => { console.error(error); process.exitCode = 1 })

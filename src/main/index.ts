@@ -1,3 +1,4 @@
+import { showMacPermissions } from './macPermissions'
 import { allowScreen, macFrame } from './macCapture'
 import { sourceForDisplay } from '../shared/displayCapture'
 import {
@@ -332,6 +333,16 @@ function createMainWindow(mainView: MainView = 'home'): void {
   })
 
   mainWindow.setMenu(null)
+  if (process.platform === 'darwin' && process.argv.includes('--verify-update')) {
+    const launched = mainWindow
+    launched.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        if (launched.isDestroyed() || launched.webContents.isCrashed()) return
+        const ready = await launched.webContents.executeJavaScript("Boolean(document.querySelector('.workspace-sidebar'))").catch(() => false)
+        if (ready) process.stdout.write('GCPShot-ready:' + process.pid + ':' + app.getVersion() + '\n')
+      }, 5000)
+    })
+  }
   if (showWelcome && mainView === 'home') void mainWindow.loadFile(join(__dirname, '../../build/welcome.html'))
   else loadRenderer(mainWindow, false, 'region', mainView)
   const isAllowedExternal = (url: string): boolean =>
@@ -602,6 +613,7 @@ function createTray(): void {
       { label: 'Live Color', icon: trayMenuIcon('live'), accelerator: settings.liveColorShortcut, registerAccelerator: false, click: () => afterTrayMenu(() => beginLiveColor().then((result) => { if (result.error) notify('Live Color', result.error) })) },
       { type: 'separator' },
       { label: 'Configurações', icon: trayMenuIcon('settings'), click: openSettingsWindow },
+      ...(process.platform === 'darwin' ? [{ label: 'Permissões do macOS', click: showMacPermissions }] : []),
       { label: 'Verificar atualizações', icon: trayMenuIcon('about'), click: () => void runUpdateCheck(true) },
       { label: 'Sobre', icon: trayMenuIcon('about'), click: () => void showAboutDialog().catch((error) => console.error('GCPShot: não foi possível abrir Sobre.', error)) },
       {
@@ -1635,11 +1647,16 @@ app.whenReady().then(async () => {
   scheduleAutomaticUpdateCheck()
   nativeTheme.on('updated', createTray)
 
-  if (!shouldStartHidden()) {
-    if (process.platform === 'darwin' && app.isPackaged && !process.env.GITHUB_ACTIONS && showWelcome) await allowScreen()
+  const checkingUpdate = process.platform === 'darwin' && process.argv.includes('--verify-update')
+  if (checkingUpdate) showWelcome = false
+  if (checkingUpdate || !shouldStartHidden()) {
     createMainWindow(process.platform === 'linux' && process.argv.includes('--color-lab') ? 'colors' : 'home')
   }
 
+  if (process.platform === 'darwin' && app.isPackaged && !process.env.GITHUB_ACTIONS && !shouldStartHidden() &&
+      (showWelcome || checkingUpdate || systemPreferences.getMediaAccessStatus('screen') !== 'granted')) {
+    showMacPermissions()
+  }
   startupComplete = true
   if (process.platform === 'linux' && process.argv.includes('--live-color')) handleLinuxLaunch(process.argv)
   if (pendingLaunchArgs) { handleLinuxLaunch(pendingLaunchArgs); pendingLaunchArgs = null }

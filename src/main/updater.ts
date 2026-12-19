@@ -7,7 +7,7 @@ import { basename, join } from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import { UPDATE_REPOSITORY, compareVersions, isPrereleaseVersion, matchUpdateAsset, parseReleaseFeedTags, type LinuxPackageKind, type UpdateManifest, type UpdateStatus } from '../shared/updates'
 
-type GithubAsset = { name: string; size: number; browser_download_url: string }
+type GithubAsset = { digest?: string; name: string; size: number; browser_download_url: string }
 type GithubRelease = { tag_name: string; name: string | null; body: string | null; draft: boolean; prerelease: boolean; html_url: string; published_at: string | null; assets: GithubAsset[] }
 type Candidate = { version: string; tag: string; name: string; notes: string; prerelease: boolean; publishedAt?: string; releaseUrl: string; asset: { name: string; size: number; url: string; sha256?: string } }
 
@@ -59,10 +59,11 @@ async function candidatesFromFeed(includePrereleases: boolean, pkg: LinuxPackage
     const response = await net.fetch(`https://github.com/${UPDATE_REPOSITORY}/releases/download/${encodeURIComponent(tag)}/update-manifest.json`, { headers })
     if (!response.ok) continue
     const manifest = (await response.json()) as UpdateManifest
+    if (manifest.tag !== tag || manifest.version !== tag.replace(/^v/, '') || !Array.isArray(manifest.assets)) continue
     if (!includePrereleases && manifest.prerelease) continue
     const name = matchUpdateAsset(manifest.assets.map((asset) => asset.name), process.platform, process.arch, pkg)
     const asset = manifest.assets.find((item) => item.name === name)
-    if (!asset) continue
+    if (!asset || !/^[a-f0-9]{64}$/i.test(asset.sha256) || !Number.isSafeInteger(asset.size) || asset.size <= 0) continue
     return {
       version: manifest.version || tag.replace(/^v/, ''), tag, name: `GCPShot ${manifest.version || tag}`, notes: manifest.notes || '',
       prerelease: manifest.prerelease, publishedAt: manifest.publishedAt, releaseUrl: releaseUrl(tag),
@@ -87,7 +88,7 @@ async function candidatesFromApi(includePrereleases: boolean, pkg: LinuxPackageK
       const asset = release.assets.find((item) => item.name === name)
       const version = release.tag_name.replace(/^v/, '')
       return asset && compareVersions(version, app.getVersion()) > 0
-        ? { version, tag: release.tag_name, name: release.name || `GCPShot ${version}`, notes: release.body || '', prerelease: release.prerelease, publishedAt: release.published_at || undefined, releaseUrl: release.html_url, asset: { name: asset.name, size: asset.size, url: asset.browser_download_url } }
+        ? { version, tag: release.tag_name, name: release.name || `GCPShot ${version}`, notes: release.body || '', prerelease: release.prerelease, publishedAt: release.published_at || undefined, releaseUrl: release.html_url, asset: { name: asset.name, size: asset.size, url: asset.browser_download_url, sha256: asset.digest?.match(/^sha256:([a-f0-9]{64})$/i)?.[1] } }
         : null
     })
     .filter((item): item is Candidate => item !== null)
@@ -189,6 +190,11 @@ export async function downloadAndInstall(): Promise<boolean> {
     publish({ state: 'downloading', progress: 0, message: 'Iniciando download…' })
     downloadedFile = await download(candidate)
     publish({ state: 'installing', progress: 1, message: 'Instalando a nova versão…' })
+    if (!candidate.asset.sha256) {
+      shell.showItemInFolder(downloadedFile)
+      publish({ state: 'ready', message: 'Sem hash SHA-256 publicado. Instalação automática cancelada.' })
+      return false
+    }
     if (process.platform === 'win32') {
       spawn(downloadedFile, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
       return true
@@ -198,12 +204,6 @@ export async function downloadAndInstall(): Promise<boolean> {
       const failure = await shell.openPath(downloadedFile)
       if (failure) throw new Error(failure)
       publish({ state: 'ready', message: 'Arraste o GCPShot para a pasta Aplicativos e substitua a versão anterior. Depois reabra o app.' })
-      return false
-    }
-    if (!candidate.asset.sha256) {
-      // Without a published hash (REST API fallback) we never run the package as administrator automatically.
-      shell.showItemInFolder(downloadedFile)
-      publish({ state: 'ready', message: 'Pacote baixado sem assinatura SHA-256 publicada. Por segurança, instale-o manualmente pela pasta aberta.' })
       return false
     }
     try {

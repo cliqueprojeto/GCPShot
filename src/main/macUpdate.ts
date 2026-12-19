@@ -19,10 +19,23 @@ while kill -0 "$1" 2>/dev/null; do
 done
 /bin/mv "$2" "$3/previous.app" || exit 1
 if /bin/mv "$3/GCPShot.app" "$2"; then
-  if /usr/bin/open "$2"; then
-    /bin/rm -rf "$3/previous.app"
-    /bin/rmdir "$3"
-    exit 0
+  "$2/Contents/MacOS/GCPShot" --verify-update >"$3/startup" &
+  pid=$!
+  n=0
+  while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 300 ]; do
+    if grep -Fqx "GCPShot-ready:$pid:$4" "$3/startup"; then
+      /bin/rm -f "$3/startup"
+      /bin/rm -rf "$3/previous.app"
+      /bin/rmdir "$3"
+      exit 0
+    fi
+    sleep 0.2
+    n=$((n+1))
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -TERM "$pid" || true
+    sleep 2
+    kill -0 "$pid" 2>/dev/null && exit 1
   fi
   /bin/mv "$2" "$3/failed.app"
 fi
@@ -50,7 +63,7 @@ export async function installMacUpdate(file: string, version: string): Promise<b
       if (result.stdout.trim() !== expected) throw new Error('Identidade ou versão do pacote macOS inválida.')
     }
     await execute('/usr/bin/lipo', [join(next, 'Contents/MacOS/GCPShot'), '-verify_arch', process.arch === 'arm64' ? 'arm64' : 'x86_64'])
-    const child = spawn('/bin/sh', ['-c', replaceBundle, 'gcpshot-update', String(process.pid), current, stage], { detached: true, stdio: 'ignore', cwd: '/' })
+    const child = spawn('/bin/sh', ['-c', replaceBundle, 'gcpshot-update', String(process.pid), current, stage, version], { detached: true, stdio: 'ignore', cwd: '/' })
     await once(child, 'spawn')
     child.unref()
     return true

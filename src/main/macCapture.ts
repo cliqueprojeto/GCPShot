@@ -17,7 +17,10 @@ async function requestScreen(): Promise<boolean> {
     detail: 'Ative o GCPShot em Gravação de Tela e Áudio do Sistema. Se o macOS pedir, encerre e abra o app novamente.',
     buttons: ['Autorizar captura', 'Agora não'], cancelId: 1
   })
-  if (response !== 0) return false
+  return response === 0 && requestScreenAccess()
+}
+
+export async function requestScreenAccess(): Promise<boolean> {
   if (systemPreferences.getMediaAccessStatus('screen') === 'not-determined') {
     await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => [])
   }
