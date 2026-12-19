@@ -1,3 +1,5 @@
+import { allowScreen, macFrame } from './macCapture'
+import { sourceForDisplay } from '../shared/displayCapture'
 import {
   BrowserWindow,
   Menu,
@@ -5,6 +7,7 @@ import {
   app,
   clipboard,
   desktopCapturer,
+  systemPreferences,
   dialog,
   globalShortcut,
   ipcMain,
@@ -82,7 +85,9 @@ if (process.platform === 'linux' && ownsInstance) {
   })
 }
 const settingsPath = (): string => join(app.getPath('userData'), 'settings.json')
-const defaultSettings = defaultAppSettings
+const defaultSettings = process.platform === 'darwin'
+  ? { ...defaultAppSettings, startWithWindows: true, printScreenShortcut: false }
+  : defaultAppSettings
 
 const shortcutKeys: Array<keyof AppSettings> = [
   'captureShortcut',
@@ -190,6 +195,13 @@ function applyLoginItemSettings(): void {
       const executable = process.execPath.replace(/([\\"`$])/g, '\\$1').replace(/%/g, '%%')
       writeFileSync(path, `[Desktop Entry]\nType=Application\nName=GCPShot\nExec="${executable}" --hidden\nIcon=gcpshot\nStartupWMClass=gcpshot\nNoDisplay=true\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`)
     } else if (existsSync(path)) unlinkSync(path)
+    return
+  }
+  if (process.platform === 'darwin') {
+    if (app.isPackaged && !process.env.GITHUB_ACTIONS && app.getLoginItemSettings().openAtLogin !== settings.startWithWindows) {
+      try { app.setLoginItemSettings({ openAtLogin: settings.startWithWindows }) }
+      catch (error) { console.error('Falha ao configurar início de sessão', error) }
+    }
     return
   }
   app.setLoginItemSettings({
@@ -420,6 +432,7 @@ function handleLinuxLaunch(argv: string[]): void {
 }
 
 async function beginLiveColor(): Promise<ColorResult> {
+  if (process.platform === 'darwin' && !await allowScreen()) return { ok: false, error: 'Autorize a gravação de tela do GCPShot no macOS.' }
   if (captureWindows.length) return { ok: false, error: 'Conclua a captura antes de iniciar o Live Color.' }
   if (colorPickerProcess || liveColorWindow) return { ok: false, error: 'O Live Color ja esta ativo.' }
   const wasVisible = Boolean(mainWindow?.isVisible())
@@ -616,6 +629,7 @@ function trayMenuIcon(name: string): Electron.NativeImage {
 }
 
 async function beginOverlay(mode: CaptureMode, overlay: 'capture' | 'record', autoCopy = false): Promise<CaptureResult> {
+  if (process.platform === 'darwin' && !await allowScreen()) return { ok: false, error: 'Autorize a gravação de tela do GCPShot no macOS.' }
   if (colorPickerProcess || liveColorWindow) return { ok: false, error: 'Conclua o Live Color ou pressione Esc antes de capturar.' }
   closeColorToast()
   if (captureWindows.length > 0) {
@@ -623,9 +637,36 @@ async function beginOverlay(mode: CaptureMode, overlay: 'capture' | 'record', au
     return { ok: true }
   }
 
+  const macDisplay = process.platform === 'darwin' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : null
   const mainWasVisible = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible())
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.hide()
+  }
+
+  if (macDisplay) {
+    try {
+      if (mainWasVisible) await new Promise(resolve => setTimeout(resolve, 220))
+      const { bounds, scaleFactor, id } = macDisplay
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: {
+        width: Math.round(bounds.width * scaleFactor), height: Math.round(bounds.height * scaleFactor)
+      } }).catch(() => [])
+      const source = sourceForDisplay(sources, id, screen.getAllDisplays().length)
+      if (!source && overlay === 'record') throw new Error('Monitor indisponível para gravação.')
+      const image = await macFrame(macDisplay, source?.thumbnail)
+      if (!image) throw new Error('Quadro preto.')
+      const { width, height } = image.getSize()
+      return openOverlayWindow(mode, overlay, autoCopy, [{
+        dataUrl: image.toDataURL(), x: 0, y: 0, width: bounds.width, height: bounds.height,
+        displayId: id, label: macDisplay.label || 'Monitor', scaleFactor: width / bounds.width,
+        pixelWidth: width, pixelHeight: height, isPrimary: id === screen.getPrimaryDisplay().id,
+        screenSourceId: source?.id ?? ''
+      }], bounds, width / bounds.width, source?.id ?? '', false)
+    } catch {
+      if (mainWasVisible) mainWindow?.show()
+      const error = 'Tela indisponível ou preta. Confira o monitor, a permissão e se o conteúdo está protegido.'
+      notify('Captura', error)
+      return { ok: false, error }
+    }
   }
 
   // Wayland: capture the monitor under the mouse silently (KWin/portal) instead of the screen-share picker.
@@ -774,18 +815,19 @@ function openOverlayWindow(
 
 let scrollingCaptureActive = false
 
-async function captureActiveDisplayFrame(): Promise<Electron.NativeImage | null> {
+async function captureActiveDisplayFrame(locked?: Electron.Display): Promise<Electron.NativeImage | null> {
   if (isWaylandSession) {
     const shot = await silentLinuxScreenshot()
     if (shot) return shot.image
   }
   const cursorPt = screen.getCursorScreenPoint()
-  const display = screen.getDisplayNearestPoint(cursorPt) ?? screen.getPrimaryDisplay()
+  const display = locked ?? screen.getDisplayNearestPoint(cursorPt) ?? screen.getPrimaryDisplay()
   const thumbnailSize = {
     width: Math.max(1, Math.round(display.size.width * display.scaleFactor)),
     height: Math.max(1, Math.round(display.size.height * display.scaleFactor))
   }
-  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize })
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize }).catch(() => [])
+  if (locked) return macFrame(display, sourceForDisplay(sources, display.id, screen.getAllDisplays().length)?.thumbnail).catch(() => null)
   if (!sources.length) return null
   const matched =
     sources.find((candidate) => candidate.display_id === String(display.id)) ??
@@ -794,9 +836,14 @@ async function captureActiveDisplayFrame(): Promise<Electron.NativeImage | null>
 }
 
 async function beginScrollingCapture(): Promise<CaptureResult> {
+  if (process.platform === 'darwin' && !await allowScreen()) return { ok: false, error: 'Autorize a gravação de tela do GCPShot no macOS.' }
   if (scrollingCaptureActive) {
     return { ok: false, error: 'Já existe uma captura com rolagem em andamento.' }
   }
+  if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(true)) {
+    return { ok: false, error: 'Autorize o GCPShot em Acessibilidade para rolar a página.' }
+  }
+  const locked = process.platform === 'darwin' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : undefined
   scrollingCaptureActive = true
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -806,7 +853,7 @@ async function beginScrollingCapture(): Promise<CaptureResult> {
     await new Promise((resolve) => setTimeout(resolve, 420))
 
     const outcome = await runScrollingCapture({
-      captureFrame: captureActiveDisplayFrame,
+      captureFrame: () => captureActiveDisplayFrame(locked),
       maxFrames: 14,
       settleMs: 520
     })
@@ -1582,6 +1629,7 @@ app.whenReady().then(async () => {
   nativeTheme.on('updated', createTray)
 
   if (!shouldStartHidden()) {
+    if (process.platform === 'darwin' && app.isPackaged && !process.env.GITHUB_ACTIONS && showWelcome) await allowScreen()
     createMainWindow(process.platform === 'linux' && process.argv.includes('--color-lab') ? 'colors' : 'home')
   }
 

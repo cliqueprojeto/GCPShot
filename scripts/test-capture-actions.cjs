@@ -6,6 +6,7 @@ module.exports = async function testCaptureActions(app, page) {
   await page.evaluate(() => window.gcpshot.updateSettings({ autoCopyAfterCapture: false, keepSelectionAfterAction: true, showNotifications: true, minimizeToTray: true }))
   const profile = await app.evaluate(({ app }) => app.getPath('userData'))
   const geometry = await app.evaluate(({ screen }) => {
+    if (process.platform === 'darwin') return { x: 100, y: 100 }
     const displays = screen.getAllDisplays(), bounds = screen.getPrimaryDisplay().bounds
     return { x: bounds.x - Math.min(...displays.map((d) => d.bounds.x)) + 100, y: bounds.y - Math.min(...displays.map((d) => d.bounds.y)) + 100 }
   })

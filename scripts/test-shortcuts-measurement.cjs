@@ -30,3 +30,14 @@ assert.equal(keyboard.eventMatchesShortcut({ key: 'ç', code: 'KeyC', ctrlKey: f
 assert.equal(keyboard.eventMatchesShortcut({ key: 'Enter', code: 'Enter', ctrlKey: true, shiftKey: false, altKey: false, metaKey: false }, 'Ctrl+Return'), true)
 assert.equal(keyboard.eventMatchesShortcut({ key: 'c', code: 'KeyC', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }, 'Command+C'), false)
 console.log('Platform shortcut suggestions, normalization, validation and calibrated cm geometry passed.')
+
+const display = moduleFrom('src/shared/displayCapture.ts')
+const screens = [{ display_id: '93' }, { display_id: '42' }]
+assert.equal(display.sourceForDisplay(screens, 42, 2), screens[1])
+assert.equal(display.sourceForDisplay(screens, 99, 2), undefined)
+assert.equal(display.sourceForDisplay([{ display_id: '' }], 99, 2), undefined)
+assert.equal(display.sourceForDisplay([{ display_id: '' }], 99, 1).display_id, '')
+assert.equal(display.hasVisiblePixels(Uint8Array.of(0,0,0,255,255,255,255,0)), false)
+assert.equal(display.hasVisiblePixels(Uint8Array.of(0,0,0,255,0,1,0,255)), true)
+shortcuts.globalShortcutKeys.forEach((key, i) => assert.equal(shortcuts.shortcutCandidates('darwin', key)[0], 'Ctrl+Shift+' + (i+1)))
+console.log('Display matching, blank frames and macOS shortcut defaults passed.')

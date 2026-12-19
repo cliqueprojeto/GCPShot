@@ -1,6 +1,6 @@
 {
   "name": "gcpshot",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "license": "GPL-3.0-or-later",
   "description": "GCPShot - captura de tela premium da Gestão Cultural Pro.",
   "main": "out/main/index.js",
@@ -86,6 +86,7 @@
         }
       ],
       "extendInfo": {
+        "NSAppleEventsUsageDescription": "GCPShot usa Eventos do Sistema para rolar a página durante a captura.",
         "NSScreenCaptureUsageDescription": "GCPShot precisa acessar a tela para capturas e selecao de cores.",
         "NSMicrophoneUsageDescription": "GCPShot usa o microfone quando voce habilita audio nas gravacoes.",
         "NSCameraUsageDescription": "GCPShot usa a camera quando voce habilita a webcam nas gravacoes."

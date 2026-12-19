@@ -3,6 +3,12 @@ const sharp = require('sharp')
 
 module.exports = async function testCapture(app, page) {
   const displays = await app.evaluate(({ screen }) => screen.getAllDisplays().map((display) => ({ id: display.id, bounds: display.bounds, scale: display.scaleFactor })))
+  if (process.platform === 'darwin') {
+    const active = await app.evaluate(({ screen }) => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)
+    const display = displays.find(item => item.id === active)
+    assert.ok(display)
+    displays.splice(0, displays.length, display)
+  }
   const sources = []
   for (const display of displays) {
     const width = Math.round(display.bounds.width * display.scale), height = Math.round(display.bounds.height * display.scale)
@@ -11,7 +17,8 @@ module.exports = async function testCapture(app, page) {
     sources.push({ id: `screen:${display.id}:0`, display_id: String(display.id), dataUrl: 'data:image/png;base64,' + png.toString('base64') })
   }
   // A synthetic screen lets this verify capture composition on macOS without bypassing its privacy permissions.
-  await app.evaluate(({ desktopCapturer, nativeImage }, sources) => {
+  await app.evaluate(({ desktopCapturer, nativeImage, systemPreferences }, sources) => {
+    if (process.platform === 'darwin') systemPreferences.getMediaAccessStatus = () => 'granted'
     desktopCapturer.getSources = async () => sources.map((source) => ({ ...source, name: 'Test screen', thumbnail: nativeImage.createFromDataURL(source.dataUrl) })).reverse()
   }, sources)
   await page.evaluate(() => window.gcpshot.updateSettings({ language: 'pt-BR', keepSelectionAfterAction: true, autoCopyAfterCapture: false }))

@@ -76,7 +76,7 @@ function staticallyReserved(platform: string, modifiers: string, key: string): b
 export function shortcutCandidates(platform: string, key: GlobalShortcutKey): string[] {
   const result: string[] = []
   for (const modifiers of modifierGroups(platform)) {
-    const keys = modifiers === 'Alt' || modifiers === 'Ctrl+Alt' ? [...actionDigits[key], ...actionKeys[key]] : actionKeys[key]
+    const keys = (platform === 'darwin' && modifiers === 'Ctrl+Shift') || modifiers === 'Alt' || modifiers === 'Ctrl+Alt' ? [...actionDigits[key], ...actionKeys[key]] : actionKeys[key]
     for (const letter of keys) {
       if (!staticallyReserved(platform, modifiers, letter)) result.push(canonicalShortcut(`${modifiers}+${letter}`))
     }

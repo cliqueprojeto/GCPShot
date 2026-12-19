@@ -41,6 +41,7 @@ Capturas, textos extraídos por OCR, paletas e preferências ficam **100% no seu
 
 | Versão | Destaques |
 |---|---|
+| **0.9.4 em teste** | [macOS Sequoia](RELEASE-NOTES-0.9.4.md) · escolha do monitor pelo ponteiro, segunda tentativa de captura, atalhos numéricos e atualização pelo aplicativo. |
 | **0.9.3** | **Costura de Página Inteira refeita e pixel-exata** (Android e Desktop): emenda no ponto idêntico entre as telas, sem repetição nem cortes, cabeçalho e rodapé fixos uma única vez e parada segura quando não há certeza do alinhamento; **Android**: rolagem controlada sem "arrastão" que pulava conteúdo, **botão flutuante personalizável** (tamanho, 6 cores, opacidade em uso e em repouso, recolher na borda automaticamente, encaixe lateral e **menu expansível** com Capturar · Página inteira · OCR · Live Color), **botão, menu e faixas de gesto nunca mais aparecem nas capturas**, painel de Configurações Rápidas fechado antes do print, **APK com assinatura verificada automaticamente** (v2 + v3 + certificado oficial) e permissões mínimas para evitar o alerta do Play Protect, **atualização em segundo plano com notificação** e instalação por cima conferindo a assinatura |
 | **0.9.2** | **Selecionar, mover, redimensionar, editar, duplicar e excluir qualquer elemento já inserido** (Desktop e Android); **nova modalidade Página Inteira (Rolagem + Costura automática)** com atalho global e acesso direto no Estúdio; **Android**: **Live Color real com lupa de pixels 9×9**, botão flutuante de acessibilidade corrigido, captura direta sem diálogo de compartilhar tela, presença nativa na lista **Compartilhar / Editar no GCPShot**, novos atalhos físicos (**Volume + Liga/Desliga**), **gestos com 2/3/4 dedos, pousar 4 dedos e bordas rápidas (Voltar/Avançar)**, **Desfazer/Refazer ergonômico** e correção do entalhe/barra de status |
 | **0.9.1** | **Sub-barras e popovers que fecham automaticamente ao clicar fora ou com `Esc`**; **setas curvas, Curva S (Mapa Mental) e Conector 90°** com **encaixe magnético automático** que acompanha formas movidas; **controle fino de espessura (`1–24px`)** para formas e desenhos; **paletas exclusivas GCP**; **atualização automática do cache de ícones no Arch/BigLinux/KDE Plasma**; e **APK Android assinado com certificado oficial de release (v1/v2/v3)** |
@@ -105,14 +106,14 @@ O **GCPShot Android** (`br.com.gestaoculturalpro.gcpshot`) foi desenvolvido de f
 
 O GCPShot **verifica no seu sistema quais combinações estão livres** antes de atribuí-las e sugere as disponíveis. No Linux, os atalhos já usados pelo **KDE Plasma** e **GNOME** são respeitados automaticamente.
 
-| Ação | Linux | Windows | macOS | Android |
+| Ação | Linux | Windows | macOS (0.9.4, novos perfis) | Android |
 | --- | --- | --- | --- | --- |
-| Capturar região / tela | `Alt+1` | `Alt+Shift+S` | `Ctrl+Shift+S` | `Vol- + Power` / `Vol+ e Vol-` / Botão Flutuante / Gestos 2–4 dedos |
-| Capturar tela inteira | `Alt+2` | `Alt+Shift+F` | `Ctrl+Shift+F` | Compartilhar print nativo → **Editar no GCPShot** |
-| Página inteira (Rolagem) | `Alt+5` | `Alt+Shift+L` | `Ctrl+Shift+L` | Botão **Página Inteira** / 2 toques na Bolha Flutuante / menu da Bolha |
+| Capturar região / tela | `Alt+1` | `Alt+Shift+S` | `Ctrl+Shift+1` | `Vol- + Power` / `Vol+ e Vol-` / Botão Flutuante / Gestos 2–4 dedos |
+| Capturar tela inteira | `Alt+2` | `Alt+Shift+F` | `Ctrl+Shift+2` | Compartilhar print nativo → **Editar no GCPShot** |
+| Página inteira (Rolagem) | `Alt+5` | `Alt+Shift+L` | `Ctrl+Shift+5` | Botão **Página Inteira** / 2 toques na Bolha Flutuante / menu da Bolha |
 | Capturar texto (OCR) | `Ctrl+Shift+O` | `Ctrl+Shift+O` | `Cmd+Shift+O` | Menu da Bolha (segurar) / Botão OCR |
-| Abrir o Estúdio | `Alt+3` | `Alt+Shift+E` | `Ctrl+Shift+E` | Aba Estúdio |
-| Live Color | `Alt+4` | `Alt+Shift+C` | `Ctrl+Shift+C` | Aba Cores → **Cor da tela** (Lupa 9×9) |
+| Abrir o Estúdio | `Alt+3` | `Alt+Shift+E` | `Ctrl+Shift+3` | Aba Estúdio |
+| Live Color | `Alt+4` | `Alt+Shift+C` | `Ctrl+Shift+4` | Aba Cores → **Cor da tela** (Lupa 9×9) |
 
 ## ⬇️ Download e instalação
 

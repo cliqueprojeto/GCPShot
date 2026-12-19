@@ -1,3 +1,4 @@
+import { installMacUpdate } from './macUpdate'
 import { app, net, shell } from 'electron'
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -193,7 +194,9 @@ export async function downloadAndInstall(): Promise<boolean> {
       return true
     }
     if (process.platform === 'darwin') {
-      await shell.openPath(downloadedFile)
+      if (candidate.asset.sha256 && await installMacUpdate(downloadedFile, candidate.version)) return true
+      const failure = await shell.openPath(downloadedFile)
+      if (failure) throw new Error(failure)
       publish({ state: 'ready', message: 'Arraste o GCPShot para a pasta Aplicativos e substitua a versão anterior. Depois reabra o app.' })
       return false
     }
