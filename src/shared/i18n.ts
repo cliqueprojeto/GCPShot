@@ -1061,5 +1061,8 @@ export function t(language: AppLanguage, key: TranslationKey, vars?: Record<stri
     })
   }
 
+  if (key === 'whatsappReady' && typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)) {
+    return text.replace('Ctrl+V', 'Command+V')
+  }
   return text
 }

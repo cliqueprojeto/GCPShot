@@ -529,6 +529,35 @@ function StudioContent({ language, settings, onBack, onOpenSettings }: StudioPro
     setActiveSlot(0)
   }
 
+  useEffect(() => {
+    if (mode !== 'edit') return
+    let active = true
+    const pasteImage = (event: ClipboardEvent): void => {
+      if (event.defaultPrevented || (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest('input,textarea,select')))) return
+      const file = Array.from(event.clipboardData?.files ?? []).find(item => /^image\/(png|jpeg|webp)$/.test(item.type))
+      if (!file) return
+      event.preventDefault()
+      const reader = new FileReader()
+      reader.onload = () => {
+        const dataUrl = reader.result
+        if (!active || typeof dataUrl !== 'string') return
+        const image = new Image()
+        image.onload = () => {
+          if (!active) return
+          const item = addStudioImage({ name: file.name || 'Clipboard', dataUrl, width: image.naturalWidth, height: image.naturalHeight })
+          setLibrary(current => [item, ...current])
+          setSelectedId(item.id)
+          setStatus(t(language, 'studioImported', { count: '1' }))
+        }
+        image.src = dataUrl
+      }
+      reader.readAsDataURL(file)
+    }
+    window.addEventListener('paste', pasteImage)
+    return () => { active = false; window.removeEventListener('paste', pasteImage) }
+  }, [mode, language])
+
   async function importImages(): Promise<void> {
     const result = await window.gcpshot.pickStudioImages()
     if (!result.ok || !result.files.length) {

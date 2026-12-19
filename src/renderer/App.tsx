@@ -654,7 +654,7 @@ function CaptureOverlay(): JSX.Element {
     setActions((currentActions) => currentActions.filter((a) => a.id !== selectedActionId))
     setRedoStack((currentRedo) => [...currentRedo, target])
     setSelectedActionId(null)
-    setStatus('Elemento excluído (Ctrl+Z para desfazer).')
+    setStatus(`Elemento excluído (${settings.undoShortcut} para desfazer).`)
   }
 
   function duplicateSelectedAction(): void {

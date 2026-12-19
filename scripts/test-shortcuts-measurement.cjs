@@ -39,5 +39,17 @@ assert.equal(display.sourceForDisplay([{ display_id: '' }], 99, 2), undefined)
 assert.equal(display.sourceForDisplay([{ display_id: '' }], 99, 1).display_id, '')
 assert.equal(display.hasVisiblePixels(Uint8Array.of(0,0,0,255,255,255,255,0)), false)
 assert.equal(display.hasVisiblePixels(Uint8Array.of(0,0,0,255,0,1,0,255)), true)
-shortcuts.globalShortcutKeys.forEach((key, i) => assert.equal(shortcuts.shortcutCandidates('darwin', key)[0], 'Ctrl+Shift+' + (i+1)))
+for (const [platform, primary] of [['darwin','Command'], ['win32','Ctrl']]) {
+  const order = ['captureShortcut','fullscreenShortcut','scrollCaptureShortcut','studioShortcut','liveColorShortcut']
+  order.forEach((key,i) => assert.equal(shortcuts.shortcutCandidates(platform,key)[0], primary+'+'+(i+1)))
+  const old = Object.fromEntries(shortcuts.globalShortcutKeys.map((key,i) => [key,'Ctrl+Shift+'+(i+1)]))
+  const profile = {...old,copyShortcut:'Ctrl+C',saveShortcut:'Ctrl+S',printShortcut:'Ctrl+P',undoShortcut:'Ctrl+Z',redoShortcut:'Ctrl+Y',ocrShortcut:'Ctrl+Shift+O',whatsappShortcut:'Ctrl+Shift+W'}
+  const changed = shortcuts.platformShortcuts(profile,platform)
+  order.forEach((key,i) => assert.equal(changed[key],primary+'+'+(i+1)))
+  assert.equal(changed.copyShortcut,primary+'+C')
+  assert.equal(shortcuts.platformShortcuts({...profile,captureShortcut:'Alt+F9'},platform).captureShortcut,'Alt+F9')
+  assert.equal(shortcuts.platformShortcuts({...profile,liveColorShortcut:primary+'+C'},platform).liveColorShortcut,primary+'+5')
+  for(const k of ['C','V','X'])assert.ok(shortcuts.clipboardReserved(primary+'+'+k,platform))
+  for(const k of ['C','V'])assert.ok(keyboard.eventMatchesShortcut({key:k.toLowerCase(),code:'Key'+k,metaKey:platform==='darwin',ctrlKey:platform==='win32',altKey:false,shiftKey:false},primary+'+'+k))
+}
 console.log('Display matching, blank frames and macOS shortcut defaults passed.')

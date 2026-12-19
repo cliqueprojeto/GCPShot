@@ -164,7 +164,7 @@ export function OcrModal({
         {!loading && autoCopied && (
           <div className="ocr-autocopied-banner" role="status">
             <CheckCircle2 size={16} />
-            <span>Texto copiado automaticamente para a área de transferência — pronto para colar com Ctrl+V!</span>
+            <span>Texto copiado automaticamente para a área de transferência — pronto para colar com {/Mac/.test(navigator.platform) ? 'Command+V' : 'Ctrl+V'}!</span>
           </div>
         )}
 

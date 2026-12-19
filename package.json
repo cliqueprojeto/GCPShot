@@ -65,7 +65,7 @@
     },
     "mac": {
       "identity": "-",
-      "icon": "build/icon.png",
+      "icon": "build/GCPShot.icns",
       "category": "public.app-category.graphics-design",
       "minimumSystemVersion": "14.0",
       "target": [

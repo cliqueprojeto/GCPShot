@@ -180,6 +180,7 @@ export type AppSettings = {
   cancelShortcut: string
   printScreenShortcut: boolean
   /** Version of the automatic global-shortcut assignment last applied (Linux migrations). */
+  desktopKeysVersion?: number
   shortcutScheme?: number
   defaultFormat: 'png' | 'jpg'
   language: AppLanguage

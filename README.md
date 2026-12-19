@@ -108,12 +108,12 @@ O GCPShot **verifica no seu sistema quais combinações estão livres** antes de
 
 | Ação | Linux | Windows | macOS (0.9.4, novos perfis) | Android |
 | --- | --- | --- | --- | --- |
-| Capturar região / tela | `Alt+1` | `Alt+Shift+S` | `Ctrl+Shift+1` | `Vol- + Power` / `Vol+ e Vol-` / Botão Flutuante / Gestos 2–4 dedos |
-| Capturar tela inteira | `Alt+2` | `Alt+Shift+F` | `Ctrl+Shift+2` | Compartilhar print nativo → **Editar no GCPShot** |
-| Página inteira (Rolagem) | `Alt+5` | `Alt+Shift+L` | `Ctrl+Shift+5` | Botão **Página Inteira** / 2 toques na Bolha Flutuante / menu da Bolha |
+| Capturar região / tela | `Alt+1` | `Ctrl+1` | `Cmd+1` | `Vol- + Power` / `Vol+ e Vol-` / Botão Flutuante / Gestos 2–4 dedos |
+| Capturar tela inteira | `Alt+2` | `Ctrl+2` | `Cmd+2` | Compartilhar print nativo → **Editar no GCPShot** |
+| Página inteira (Rolagem) | `Alt+5` | `Ctrl+3` | `Cmd+3` | Botão **Página Inteira** / 2 toques na Bolha Flutuante / menu da Bolha |
 | Capturar texto (OCR) | `Ctrl+Shift+O` | `Ctrl+Shift+O` | `Cmd+Shift+O` | Menu da Bolha (segurar) / Botão OCR |
-| Abrir o Estúdio | `Alt+3` | `Alt+Shift+E` | `Ctrl+Shift+3` | Aba Estúdio |
-| Live Color | `Alt+4` | `Alt+Shift+C` | `Ctrl+Shift+4` | Aba Cores → **Cor da tela** (Lupa 9×9) |
+| Abrir o Estúdio | `Alt+3` | `Ctrl+4` | `Cmd+4` | Aba Estúdio |
+| Live Color | `Alt+4` | `Ctrl+5` | `Cmd+5` | Aba Cores → **Cor da tela** (Lupa 9×9) |
 
 ## ⬇️ Download e instalação
 

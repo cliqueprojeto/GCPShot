@@ -7,6 +7,14 @@ import type { ShortcutInfo } from '../shared/shortcuts'
 import type { UpdateStatus } from '../shared/updates'
 import type { OcrRequest, OcrResult } from '../shared/ocr'
 
+// The main process may send the frame before React mounts the overlay.
+let initialFrame: CaptureImagePayload | undefined
+const frameListeners = new Set<(frame: CaptureImagePayload) => void>()
+ipcRenderer.on('capture:image', (_event, frame: CaptureImagePayload) => {
+  initialFrame = frame
+  for (const receive of frameListeners) receive(frame)
+})
+
 const api = {
   finishWelcome: (view: 'home' | 'studio' | 'colors'): Promise<void> => ipcRenderer.invoke('app:welcome-finish', view),
   getStoredCaptures: (): Promise<StoredCapture[]> => ipcRenderer.invoke('studio:captures'),
@@ -94,12 +102,9 @@ const api = {
     return () => ipcRenderer.removeListener('studio:open', listener)
   },
   onCaptureImage: (callback: (payload: CaptureImagePayload) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: CaptureImagePayload): void => {
-      callback(payload)
-    }
-
-    ipcRenderer.on('capture:image', listener)
-    return () => ipcRenderer.removeListener('capture:image', listener)
+    frameListeners.add(callback)
+    if (initialFrame) callback(initialFrame)
+    return () => { frameListeners.delete(callback) }
   },
   pickStudioImages: (): Promise<StudioPickResult> => ipcRenderer.invoke('studio:pick-images'),
   exportStudioImage: (dataUrl: string, format: 'png' | 'jpeg' | 'webp' | 'pdf' = 'png'): Promise<CaptureResult> =>

@@ -34,7 +34,7 @@ import { checkForUpdates, downloadAndInstall, getUpdateStatus, onUpdateStatus, s
 import { disposeOcrWorker, recognizeImageText, recognizeWordsForPdf } from './ocr'
 import type { OcrRequest } from '../shared/ocr'
 import { getThemeById } from '../shared/themes'
-import { brokenOnPlatform, canonicalShortcut, globalShortcutKeys, shortcutCandidates, shortcutIdentity, validGlobalShortcut, type GlobalShortcutKey, type ShortcutInfo } from '../shared/shortcuts'
+import { platformShortcuts, clipboardReserved, brokenOnPlatform, canonicalShortcut, globalShortcutKeys, shortcutCandidates, shortcutIdentity, validGlobalShortcut, type GlobalShortcutKey, type ShortcutInfo } from '../shared/shortcuts'
 import { runScrollingCapture } from './scrollCapture'
 
 type MainView = 'home' | 'studio' | 'colors' | 'palettes'
@@ -70,6 +70,11 @@ async function kdeBackend(): Promise<KdeShortcuts | null> { return kdeKeys && (a
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL)
 app.setName('GCPShot')
+// Local opt-in for macOS systems where GPU compositing leaves the overlay blank.
+if (process.platform === 'darwin' && existsSync(join(app.getPath('userData'), 'disable-gpu'))) {
+  app.commandLine.appendSwitch('disable-gpu')
+  app.commandLine.appendSwitch('disable-gpu-compositing')
+}
 if (process.platform === 'win32') app.setAppUserModelId('br.com.gestaoculturalpro.gcpshot')
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal')
@@ -85,9 +90,9 @@ if (process.platform === 'linux' && ownsInstance) {
   })
 }
 const settingsPath = (): string => join(app.getPath('userData'), 'settings.json')
-const defaultSettings = process.platform === 'darwin'
+const defaultSettings = platformShortcuts(process.platform === 'darwin'
   ? { ...defaultAppSettings, startWithWindows: true, printScreenShortcut: false }
-  : defaultAppSettings
+  : defaultAppSettings, process.platform)
 
 const shortcutKeys: Array<keyof AppSettings> = [
   'captureShortcut',
@@ -137,7 +142,10 @@ async function loadSettings(): Promise<AppSettings> {
   let loaded: AppSettings
   try {
     const file = await readFile(settingsPath(), 'utf8')
-    loaded = normalizeSettingsShortcuts({ ...defaultSettings, ...JSON.parse(file) })
+    const saved = JSON.parse(file)
+    loaded = platformShortcuts(normalizeSettingsShortcuts({
+      ...defaultSettings, ...saved, desktopKeysVersion: saved.desktopKeysVersion
+    }), process.platform)
   } catch {
     return assignFreeShortcuts({ ...defaultSettings })
   }
@@ -346,7 +354,6 @@ function createMainWindow(mainView: MainView = 'home'): void {
     if (!isQuitting && settings.minimizeToTray) {
       event.preventDefault()
       mainWindow?.hide()
-      notify('GCPShot continua ativo', 'Use a bandeja ou os atalhos para capturar.')
     }
   })
 
@@ -1460,7 +1467,7 @@ async function registerShortcutsNow(next: AppSettings, recover: boolean): Promis
       let chosen = ''
       for (const value of [...new Set(options)]) {
         const identity = shortcutIdentity(value, process.platform)
-        if (!validGlobalShortcut(value) || used.has(identity)) continue
+        if (!validGlobalShortcut(value) || clipboardReserved(value, process.platform) || used.has(identity)) continue
         if (await bind(key, value, handlers[key])) { chosen = value; used.add(identity); break }
       }
       if (!chosen) {

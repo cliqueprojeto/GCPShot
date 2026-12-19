@@ -73,7 +73,7 @@ function shortcutFromKeyboardEvent(event: React.KeyboardEvent<HTMLInputElement>)
     event.ctrlKey ? 'Ctrl' : '',
     event.altKey ? 'Alt' : '',
     event.shiftKey ? 'Shift' : '',
-    event.metaKey ? 'Super' : '',
+    event.metaKey ? (/Mac/.test(navigator.platform) ? 'Command' : 'Super') : '',
     baseKey.length === 1 ? baseKey.toUpperCase() : baseKey
   ].filter(Boolean)
 

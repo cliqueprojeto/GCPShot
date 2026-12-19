@@ -49,7 +49,7 @@ export async function installMacUpdate(file: string, version: string): Promise<b
       const result = await execute('/usr/libexec/PlistBuddy', ['-c', 'Print :' + key, join(next, 'Contents/Info.plist')])
       if (result.stdout.trim() !== expected) throw new Error('Identidade ou versão do pacote macOS inválida.')
     }
-    await execute('/usr/bin/lipo', ['-verify_arch', process.arch === 'arm64' ? 'arm64' : 'x86_64', join(next, 'Contents/MacOS/GCPShot')])
+    await execute('/usr/bin/lipo', [join(next, 'Contents/MacOS/GCPShot'), '-verify_arch', process.arch === 'arm64' ? 'arm64' : 'x86_64'])
     const child = spawn('/bin/sh', ['-c', replaceBundle, 'gcpshot-update', String(process.pid), current, stage], { detached: true, stdio: 'ignore', cwd: '/' })
     await once(child, 'spawn')
     child.unref()

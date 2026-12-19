@@ -72,9 +72,48 @@ function staticallyReserved(platform: string, modifiers: string, key: string): b
   return false
 }
 
+const desktopDigits: Record<GlobalShortcutKey, number> = {
+  captureShortcut: 1, fullscreenShortcut: 2, scrollCaptureShortcut: 3, studioShortcut: 4, liveColorShortcut: 5
+}
+
+export function clipboardReserved(value: string, platform: string): boolean {
+  if (platform !== 'darwin' && platform !== 'win32') return false
+  const primary = platform === 'darwin' ? 'Command' : 'Ctrl'
+  return ['C', 'V', 'X'].some(key => shortcutIdentity(value, platform) === shortcutIdentity(primary + '+' + key, platform))
+}
+
+export function platformShortcuts<T extends Record<GlobalShortcutKey, string> & {
+  copyShortcut: string, saveShortcut: string, printShortcut: string, undoShortcut: string,
+  redoShortcut: string, ocrShortcut: string, whatsappShortcut: string, desktopKeysVersion?: number
+}>(settings: T, platform: string): T {
+  if (platform !== 'darwin' && platform !== 'win32') return settings
+  const next = { ...settings }
+  if (!next.desktopKeysVersion) {
+    const oldWindows = ['Alt+Shift+S', 'Alt+Shift+F', 'Alt+Shift+E', 'Alt+Shift+C', 'Alt+Shift+L']
+    const oldScheme = globalShortcutKeys.every((key, i) =>
+      next[key] === 'Ctrl+Shift+' + (i + 1)) || globalShortcutKeys.every((key, i) =>
+      next[key] === oldWindows[i] || (key === 'liveColorShortcut' && next[key] === 'Ctrl+Shift+C'))
+    for (const key of globalShortcutKeys) {
+      if (oldScheme || clipboardReserved(next[key], platform)) next[key] = shortcutCandidates(platform, key)[0]
+    }
+    if (platform === 'darwin') {
+      for (const key of ['copyShortcut', 'saveShortcut', 'printShortcut', 'undoShortcut', 'ocrShortcut', 'whatsappShortcut'] as const) {
+        const previous = { copyShortcut: 'Ctrl+C', saveShortcut: 'Ctrl+S', printShortcut: 'Ctrl+P', undoShortcut: 'Ctrl+Z', ocrShortcut: 'Ctrl+Shift+O', whatsappShortcut: 'Ctrl+Shift+W' }
+        if (next[key] === previous[key]) next[key] = next[key].replace(/^Ctrl[+]/, 'Command+')
+      }
+      if (next.redoShortcut === 'Ctrl+Y') next.redoShortcut = 'Command+Shift+Z'
+    }
+    next.desktopKeysVersion = 1
+  }
+  return next
+}
+
 /** All OS-appropriate candidates for an action, easiest first, already excluding statically reserved combos. */
 export function shortcutCandidates(platform: string, key: GlobalShortcutKey): string[] {
   const result: string[] = []
+  if (platform === 'darwin' || platform === 'win32') {
+    result.push((platform === 'darwin' ? 'Command+' : 'Ctrl+') + desktopDigits[key])
+  }
   for (const modifiers of modifierGroups(platform)) {
     const keys = (platform === 'darwin' && modifiers === 'Ctrl+Shift') || modifiers === 'Alt' || modifiers === 'Ctrl+Alt' ? [...actionDigits[key], ...actionKeys[key]] : actionKeys[key]
     for (const letter of keys) {
